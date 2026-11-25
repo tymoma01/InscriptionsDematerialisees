@@ -164,3 +164,32 @@ test('les contraintes refusent une insertion directe en minuscules (SQL de la co
     assert.equal(normaliserTexteIdentite(norm), norm);
   }
 });
+
+// Un DDL n'accepte aucun paramètre lié (erreur pg « bind message supplies N parameters, but prepared
+// statement requires 0 ») : tout le SQL de la migration doit être sans binding une fois les identifiants
+// (??) résolus.
+test('migration 101 (up puis down) : aucun knex.raw ne produit de paramètre lié', async () => {
+  const bdSql = knex({ client: 'pg' });
+  const requetes = [];
+  const enregistrer = async (requete, liaisons) => {
+    const compilee = bdSql.raw(requete, liaisons).toSQL();
+    requetes.push(compilee);
+    return { rows: [{ n: 0 }] };
+  };
+  const fauxKnex = Object.assign(() => ({ whereNotNull: () => ({ select: async () => [] }), where: () => ({ select: async () => [] }) }), { raw: enregistrer });
+
+  const migration = require('../../db/migrations/101_majuscules_identite_candidats');
+  await migration.up(fauxKnex);
+  await migration.down(fauxKnex);
+
+  assert.ok(requetes.length > 0);
+  for (const { sql, bindings } of requetes) {
+    assert.deepEqual(bindings, [], sql);
+    assert.ok(!/\$\d/.test(sql), sql);
+  }
+  const ajouts = requetes.filter(({ sql }) => sql.includes('ADD CONSTRAINT'));
+  assert.equal(ajouts.length, 8);
+  assert.ok(ajouts.some(({ sql }) => sql.includes(`CHECK (bloc_code <> 'coordonnees' OR (donnees->>'adresse') = UPPER(donnees->>'adresse'))`)));
+  assert.ok(ajouts.some(({ sql }) => sql.includes(`(donnees->>'ville') = UPPER(donnees->>'ville')`)));
+  assert.equal(requetes.filter(({ sql }) => sql.includes('DROP CONSTRAINT')).length, 8);
+});

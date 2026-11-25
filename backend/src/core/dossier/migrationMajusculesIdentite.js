@@ -12,6 +12,13 @@ const COLONNES = Object.freeze([
   { table: 'demandes_dpae', colonne: 'salarie_remplace_nom' },
 ]);
 
+// Un DDL n'accepte aucun paramètre lié : les clés JSONB sont écrites dans le SQL. Elles viennent d'une liste
+// constante ; ce contrôle protège seulement contre une future modification imprudente de cette liste.
+function cleSql(cle) {
+  if (!/^[a-z_]+$/.test(cle)) throw new Error(`Clé JSONB inattendue : ${cle}`);
+  return `'${cle}'`;
+}
+
 const nomContrainte = (table, colonne) => `ck_${table}_${colonne}_majuscules`;
 const nomContrainteCoordonnees = (cle) => `ck_donnees_formulaire_coordonnees_${cle}_majuscules`;
 
@@ -62,8 +69,7 @@ async function verifierCompatibiliteContraintes(knex) {
   }
   for (const cle of CLES_COORDONNEES_EN_MAJUSCULES) {
     const { rows } = await knex.raw(
-      `SELECT count(*)::int AS n FROM dossier_donnees_formulaire WHERE bloc_code = 'coordonnees' AND donnees->>? IS NOT NULL AND donnees->>? <> UPPER(donnees->>?)`,
-      [cle, cle, cle],
+      `SELECT count(*)::int AS n FROM dossier_donnees_formulaire WHERE bloc_code = 'coordonnees' AND donnees->>${cleSql(cle)} IS NOT NULL AND donnees->>${cleSql(cle)} <> UPPER(donnees->>${cleSql(cle)})`,
     );
     if (rows[0].n > 0) incompatibles.push(`coordonnees.${cle} (${rows[0].n})`);
   }
@@ -78,8 +84,8 @@ async function ajouterContraintes(knex) {
   }
   for (const cle of CLES_COORDONNEES_EN_MAJUSCULES) {
     await knex.raw(
-      `ALTER TABLE dossier_donnees_formulaire ADD CONSTRAINT ?? CHECK (bloc_code <> 'coordonnees' OR (donnees->>?) = UPPER(donnees->>?))`,
-      [nomContrainteCoordonnees(cle), cle, cle],
+      `ALTER TABLE dossier_donnees_formulaire ADD CONSTRAINT ?? CHECK (bloc_code <> 'coordonnees' OR (donnees->>${cleSql(cle)}) = UPPER(donnees->>${cleSql(cle)}))`,
+      [nomContrainteCoordonnees(cle)],
     );
   }
 }
