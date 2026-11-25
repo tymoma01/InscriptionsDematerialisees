@@ -23,8 +23,8 @@ function demandeEnBase(statut, surcharges = {}) {
     statut,
     version: VERSION,
     type_demande: 'nouvelle_embauche',
-    salarie_nom: 'Martin',
-    salarie_prenom: 'Sophie',
+    salarie_nom: 'MARTIN',
+    salarie_prenom: 'SOPHIE',
     salarie_deja_employe: false,
     date_debut: new Date(2026, 9, 12),
     jours_concernes: [],
@@ -322,7 +322,7 @@ test('rejeter : la notification du demandeur ne contient aucun motif', async (t)
 
   await demandeDpaeService.rejeter(ENTITE, 7, 42, { version: VERSION, adresseIp: 'x' });
 
-  assert.equal(notificationsMock.mock.calls[0].arguments[1][0].message, 'DPAE n° 7 – Sophie MARTIN : rejetée par Alice DURAND42 (Admin)');
+  assert.equal(notificationsMock.mock.calls[0].arguments[1][0].message, 'DPAE n° 7 – SOPHIE MARTIN : rejetée par Alice DURAND42 (Admin)');
 });
 
 // ---------------------------------------------------------------------------------------------

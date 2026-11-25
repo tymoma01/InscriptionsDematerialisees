@@ -144,8 +144,8 @@ function mockerDemandeAuStatut(t, statut, { version = VERSION_LUE } = {}) {
     statut,
     version,
     demandeur_id: 3,
-    salarie_nom: 'Martin',
-    salarie_prenom: 'Sophie',
+    salarie_nom: 'MARTIN',
+    salarie_prenom: 'SOPHIE',
   }));
   mockerUtilisateurs(t);
   return {
@@ -209,7 +209,7 @@ test('rejeter marque la demande rejetée sans motif, trace sans motif et notifie
   assert.deepEqual(auditMock.mock.calls[0].arguments[1].donnees, {});
   const [notification] = creerNotificationsMock.mock.calls[0].arguments[1];
   assert.equal(notification.type, 'demande_dpae_rejetee');
-  assert.equal(notification.message, 'DPAE n° 7 – Sophie MARTIN : rejetée par Alice DURAND42 (Admin)');
+  assert.equal(notification.message, 'DPAE n° 7 – SOPHIE MARTIN : rejetée par Alice DURAND42 (Admin)');
 });
 
 test('décision sans version (appel interne) -> refus, rien n’est lu ni écrit', async (t) => {
@@ -329,7 +329,7 @@ test('mettreEnAttente depuis « À traiter » : statut en attente sans motif, de
   const [notification] = creerNotificationsMock.mock.calls[0].arguments[1];
   assert.equal(notification.utilisateurId, 3);
   assert.equal(notification.type, 'demande_dpae_en_attente');
-  assert.equal(notification.message, 'DPAE n° 7 – Sophie MARTIN : mise en attente par Alice DURAND42 (Admin)');
+  assert.equal(notification.message, 'DPAE n° 7 – SOPHIE MARTIN : mise en attente par Alice DURAND42 (Admin)');
   assert.equal(auditMock.mock.calls[0].arguments[1].action, 'demande_dpae_mise_en_attente');
   assert.deepEqual(auditMock.mock.calls[0].arguments[1].donnees, {});
 });

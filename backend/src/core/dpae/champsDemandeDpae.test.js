@@ -8,8 +8,8 @@ const { CHAMPS, colonnesDepuisDonnees, champsModifies } = require('./champsDeman
 // formulaire).
 const EN_BASE = {
   type_demande: 'nouvelle_embauche',
-  salarie_nom: 'Martin',
-  salarie_prenom: 'Sophie',
+  salarie_nom: 'MARTIN',
+  salarie_prenom: 'SOPHIE',
   salarie_telephone: null,
   salarie_deja_employe: false,
   candidat_id: null,

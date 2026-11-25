@@ -1,5 +1,6 @@
 // Accès données pour candidats/dossiers/données de bloc — uniquement des requêtes,
 // aucune règle métier ici (orchestrée par dossierService.js).
+const { normaliserTexteIdentite, normaliserDonneesBloc } = require('./normalisationIdentite');
 const perimetreDossiers = require('../auth/perimetreDossiers');
 
 async function insererCandidat(
@@ -24,11 +25,11 @@ async function insererCandidat(
     .insert({
       entite_id: entiteId,
       civilite,
-      nom,
-      nom_naissance: nomNaissance,
+      nom: normaliserTexteIdentite(nom),
+      nom_naissance: normaliserTexteIdentite(nomNaissance),
       lieu_naissance: lieuNaissance,
       nationalite,
-      prenom,
+      prenom: normaliserTexteIdentite(prenom),
       date_naissance: dateNaissance,
       situation_familiale: situationFamiliale,
       nir: nirChiffre,
@@ -188,7 +189,7 @@ function enregistrerDonneesBloc(trx, { dossierId, blocCode, donnees }) {
   return trx('dossier_donnees_formulaire').insert({
     dossier_id: dossierId,
     bloc_code: blocCode,
-    donnees: JSON.stringify(donnees),
+    donnees: JSON.stringify(normaliserDonneesBloc(blocCode, donnees)),
   });
 }
 
@@ -201,10 +202,11 @@ function enregistrerDonneesBloc(trx, { dossierId, blocCode, donnees }) {
 // date_maj mise à jour explicitement (colonne dédiée, migration 013) plutôt que de dépendre du
 // defaultTo(now()) qui ne joue que sur un INSERT initial, jamais sur la branche merge().
 function mettreAJourDonneesBloc(trx, { dossierId, blocCode, donnees }) {
+  const donneesNormalisees = JSON.stringify(normaliserDonneesBloc(blocCode, donnees));
   return trx('dossier_donnees_formulaire')
-    .insert({ dossier_id: dossierId, bloc_code: blocCode, donnees: JSON.stringify(donnees) })
+    .insert({ dossier_id: dossierId, bloc_code: blocCode, donnees: donneesNormalisees })
     .onConflict(['dossier_id', 'bloc_code'])
-    .merge({ donnees: JSON.stringify(donnees), date_maj: trx.fn.now() });
+    .merge({ donnees: donneesNormalisees, date_maj: trx.fn.now() });
 }
 
 // Correction d'une erreur de saisie sur l'état civil (bouton "Modifier", voir
@@ -214,11 +216,11 @@ function mettreAJourDonneesBloc(trx, { dossierId, blocCode, donnees }) {
 function mettreAJourCandidat(trx, candidatId, { civilite, nom, nomNaissance, lieuNaissance, nationalite, prenom, dateNaissance, situationFamiliale, email }) {
   return trx('candidats').where({ id: candidatId }).update({
     civilite,
-    nom,
-    nom_naissance: nomNaissance,
+    nom: normaliserTexteIdentite(nom),
+    nom_naissance: normaliserTexteIdentite(nomNaissance),
     lieu_naissance: lieuNaissance,
     nationalite,
-    prenom,
+    prenom: normaliserTexteIdentite(prenom),
     date_naissance: dateNaissance,
     situation_familiale: situationFamiliale,
     email,

@@ -8,14 +8,16 @@
 // ne sont pas modifiables par le client. Les sites d'affectation (table de liaison) sont traités
 // à part (siteAffectationRepository, champ `sitesAffectationIds`).
 
+const { normaliserTexteIdentite } = require('../dossier/normalisationIdentite');
+
 const nullSiVide = (valeur) => valeur || null;
 
 // nature : sert à comparer l'ancienne valeur lue en base et la nouvelle valeur saisie (formes
 // différentes pour une même donnée : Date/chaîne, 'HH:MM:SS'/'HH:MM', décimal en chaîne, jsonb).
 const CHAMPS = [
   { champ: 'typeDemande', colonne: 'type_demande', nature: 'texte', valeur: (d) => d.typeDemande },
-  { champ: 'salarieNom', colonne: 'salarie_nom', nature: 'texte', valeur: (d) => d.salarieNom },
-  { champ: 'salariePrenom', colonne: 'salarie_prenom', nature: 'texte', valeur: (d) => d.salariePrenom },
+  { champ: 'salarieNom', colonne: 'salarie_nom', nature: 'texte', valeur: (d) => normaliserTexteIdentite(d.salarieNom) },
+  { champ: 'salariePrenom', colonne: 'salarie_prenom', nature: 'texte', valeur: (d) => normaliserTexteIdentite(d.salariePrenom) },
   { champ: 'salarieTelephone', colonne: 'salarie_telephone', nature: 'texte', valeur: (d) => nullSiVide(d.salarieTelephone) },
   { champ: 'salarieDejaEmploye', colonne: 'salarie_deja_employe', nature: 'booleen', valeur: (d) => d.salarieDejaEmploye },
   { champ: 'candidatId', colonne: 'candidat_id', nature: 'texte', valeur: (d) => nullSiVide(d.candidatId) },
@@ -24,7 +26,7 @@ const CHAMPS = [
   { champ: 'hotel', colonne: 'hotel', nature: 'texte', facultatif: true, valeur: (d) => nullSiVide(d.hotel) },
   { champ: 'typeContrat', colonne: 'type_contrat', nature: 'texte', valeur: (d) => nullSiVide(d.typeContrat) },
   { champ: 'motifCdd', colonne: 'motif_cdd', nature: 'texte', valeur: (d) => nullSiVide(d.motifCdd) },
-  { champ: 'salarieRemplaceNom', colonne: 'salarie_remplace_nom', nature: 'texte', valeur: (d) => nullSiVide(d.salarieRemplaceNom) },
+  { champ: 'salarieRemplaceNom', colonne: 'salarie_remplace_nom', nature: 'texte', valeur: (d) => nullSiVide(normaliserTexteIdentite(d.salarieRemplaceNom)) },
   { champ: 'dateFinAbsence', colonne: 'date_fin_absence', nature: 'date', valeur: (d) => nullSiVide(d.dateFinAbsence) },
   { champ: 'motifAbsence', colonne: 'motif_absence', nature: 'texte', valeur: (d) => nullSiVide(d.motifAbsence) },
   { champ: 'categorieQualification', colonne: 'categorie_qualification', nature: 'texte', valeur: (d) => nullSiVide(d.categorieQualification) },
