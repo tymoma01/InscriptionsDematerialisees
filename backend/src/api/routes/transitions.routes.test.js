@@ -5,6 +5,10 @@ const db = require('../../db/knex');
 const utilisateurRepository = require('../../core/auth/utilisateurRepository');
 const graphCalendarService = require('../../integrations/calendrier/graphCalendarService');
 const journalAudit = require('../../core/audit/journalAudit');
+const workflowEngine = require('../../core/workflow/workflowEngine');
+const dossierRepository = require('../../core/dossier/dossierRepository');
+const notesDossierRepository = require('../../core/dossier/notesDossierRepository');
+const graphMailProvider = require('../../integrations/notifications/graphMailProvider');
 const transitionsRouter = require('./transitions.routes');
 
 const { supprimerEvenementsOutlookRendezvousNeutralises } = transitionsRouter;
@@ -124,3 +128,41 @@ test('supprimerEvenementsOutlookRendezvousNeutralises ignore un rendez-vous dont
 
   assert.equal(supprimerEvenement.mock.calls.length, 0);
 });
+
+// Chemin POST /transitions : l'e-mail « candidature non retenue » part une seule fois, après la transition.
+function gestionnairePostTransition() {
+  const couche = transitionsRouter.stack.find((c) => c.route?.path === '/' && c.route.methods.post);
+  return couche.route.stack[couche.route.stack.length - 1].handle;
+}
+
+for (const [codeAction, statut] of [['invalider_test', 'invalide'], ['invalider_formation', 'formation_non_validee']]) {
+  test(`POST /transitions ${codeAction} : un seul e-mail au candidat`, async (t) => {
+    t.mock.method(db, 'obtenirKnex', async () => ({}));
+    t.mock.method(workflowEngine, 'appliquerTransition', async () => ({ statutDestinationId: 1 }));
+    t.mock.method(journalAudit, 'enregistrerAction', async () => {});
+    t.mock.method(dossierRepository, 'trouverDossierAvecStatutParId', async () => ({ statut_code: statut, candidat_prenom: 'Marie', candidat_nom: 'DUPONT' }));
+    t.mock.method(dossierRepository, 'trouverCoordonneesCandidat', async () => ({ email: 'marie@exemple.test' }));
+    t.mock.method(dossierRepository, 'trouverDernierPassageAuStatut', async () => ({ date_changement: new Date() }));
+    t.mock.method(notesDossierRepository, 'existeNoteAutomatiqueDepuis', async () => false);
+    const notes = t.mock.method(notesDossierRepository, 'ajouterNote', async () => 1);
+    const mail = t.mock.method(graphMailProvider, 'envoyer', async () => {});
+
+    let reponse;
+    const res = { status: (code) => ({ json: (corps) => { reponse = { code, corps }; } }) };
+    await gestionnairePostTransition()(
+      {
+        params: { dossierId: '7' },
+        body: { codeAction, commentaire: 'Test' },
+        entite: { id: 1, code: 'accecit', sms_actif: true },
+        utilisateur: { id: 9, roleCode: 'admin' },
+        ip: '127.0.0.1',
+      },
+      res,
+      (erreur) => { throw erreur; },
+    );
+
+    assert.equal(reponse.code, 201);
+    assert.equal(mail.mock.calls.length, 1);
+    assert.equal(notes.mock.calls.length, 1);
+  });
+}

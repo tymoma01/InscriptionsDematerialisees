@@ -7,6 +7,9 @@ const rendezvousRepository = require('../rendezvous/rendezvousRepository');
 const evaluationRepository = require('./evaluationRepository');
 const workflowEngine = require('../workflow/workflowEngine');
 const smartOfService = require('../../integrations/smartof/smartOfService');
+const notesDossierRepository = require('../dossier/notesDossierRepository');
+const journalAudit = require('../audit/journalAudit');
+const graphMailProvider = require('../../integrations/notifications/graphMailProvider');
 const evaluationEngine = require('./evaluationEngine');
 
 const ENTITE_ACCECIT = { id: 1, code: 'accecit' };
@@ -905,4 +908,49 @@ test("listerHistorique et listerCreneauxDisponibles : Admin + secteur transmis a
   assert.deepEqual(historiqueMock.mock.calls[0].arguments.slice(2), [7, 'bureau', null, null]);
   assert.deepEqual(creneauxMock.mock.calls[0].arguments.slice(2), [null, 'bureau']);
   assert.deepEqual(historiqueMock.mock.calls[1].arguments.slice(2), [5, null, null, null]);
+});
+
+// Chemin évaluation : l'e-mail « candidature non retenue » part une seule fois, après le commit.
+function mockerEnvoiNonRetenu(t) {
+  t.mock.method(dossierRepository, 'trouverDossierAvecStatutParId', async () => ({ statut_code: 'invalide', candidat_prenom: 'Marie', candidat_nom: 'DUPONT' }));
+  t.mock.method(dossierRepository, 'trouverCoordonneesCandidat', async () => ({ email: 'marie@exemple.test' }));
+  t.mock.method(dossierRepository, 'trouverDernierPassageAuStatut', async () => ({ date_changement: new Date() }));
+  t.mock.method(notesDossierRepository, 'existeNoteAutomatiqueDepuis', async () => false);
+  t.mock.method(notesDossierRepository, 'ajouterNote', async () => 1);
+  t.mock.method(journalAudit, 'enregistrerAction', async () => {});
+  return t.mock.method(graphMailProvider, 'envoyer', async () => {});
+}
+
+const PARAMETRES_VERDICT_NEGATIF = {
+  rendezvousId: 10,
+  formateurId: 5,
+  roleCode: 'formateur',
+  resultatGlobal: 'invalide',
+  commentaire: 'Non productif.',
+  blocs: [BLOC_REPONSES],
+};
+
+test("enregistrerEvaluation : verdict négatif du formateur => un seul e-mail au candidat, après la transaction", async (t) => {
+  mockerKnex(t);
+  mockerDependances(t, { trouverPostesDossier: POSTES_DOSSIER_HOTEL });
+  const mail = mockerEnvoiNonRetenu(t);
+
+  await evaluationEngine.enregistrerEvaluation({ ...ENTITE_ACCECIT, sms_actif: true }, PARAMETRES_VERDICT_NEGATIF);
+
+  assert.equal(mail.mock.calls.length, 1);
+  assert.equal(mail.mock.calls[0].arguments[0], 'marie@exemple.test');
+});
+
+test("enregistrerEvaluation : transaction annulée => aucun e-mail", async (t) => {
+  mockerKnex(t);
+  mockerDependances(t, {
+    trouverPostesDossier: POSTES_DOSSIER_HOTEL,
+    enregistrerEvaluation: async () => {
+      throw new Error('échec base');
+    },
+  });
+  const mail = mockerEnvoiNonRetenu(t);
+
+  await assert.rejects(evaluationEngine.enregistrerEvaluation({ ...ENTITE_ACCECIT, sms_actif: true }, PARAMETRES_VERDICT_NEGATIF));
+  assert.equal(mail.mock.calls.length, 0);
 });

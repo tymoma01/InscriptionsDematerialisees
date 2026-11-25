@@ -58,7 +58,18 @@ async function ajouterNote(bd, { dossierId, auteurId, contenu }) {
   return note.id;
 }
 
+// Une note du dossier commençant par l'un des préfixes existe-t-elle, créée à partir de `depuis`
+// (null : sans borne) ? Sert à n'envoyer qu'un e-mail automatique par passage dans un statut.
+async function existeNoteAutomatiqueDepuis(bd, { dossierId, prefixes, depuis }) {
+  const requete = bd('notes_dossier').where({ dossier_id: dossierId }).where((q) => {
+    for (const prefixe of prefixes) q.orWhere('contenu', 'like', `${prefixe.replace(/[\\%_]/g, '\\$&')}%`);
+  });
+  if (depuis) requete.andWhere('date_creation', '>=', depuis);
+  return Boolean(await requete.first('id'));
+}
+
 module.exports = {
+  existeNoteAutomatiqueDepuis,
   listerNotesParDossier,
   listerNotesParDossiers,
   ajouterNote,

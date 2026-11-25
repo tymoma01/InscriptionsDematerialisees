@@ -4,6 +4,7 @@ const rendezvousRepository = require('../rendezvous/rendezvousRepository');
 const evaluationRepository = require('./evaluationRepository');
 const workflowEngine = require('../workflow/workflowEngine');
 const { ROLES } = require('../auth/rbac');
+const { envoyerEmailSiTransitionNonRetenu } = require('../dossier/notificationCandidatNonRetenuService');
 const smartOfService = require('../../integrations/smartof/smartOfService');
 
 // Moteur d'évaluation du test (voir docs/architecture-technique.md §1.5) : le contenu du
@@ -524,8 +525,10 @@ async function enregistrerEvaluation(
     // rendez-vous restera, lui, "prevu" jusqu'à sa propre évaluation.
     await rendezvousRepository.mettreAJourStatutRendezvous(trx, rendezvousId, { statut: 'honore', motifId: null });
 
-    return { evaluationId, codeActionFinal };
-  }).then(async ({ evaluationId, codeActionFinal }) => {
+    return { evaluationId, codeActionFinal, dossierId: rendezvous.dossier_id };
+  }).then(async ({ evaluationId, codeActionFinal, dossierId }) => {
+    // Après le commit : aucun e-mail si la transaction est annulée. Ne lève jamais.
+    await envoyerEmailSiTransitionNonRetenu(entite, { codeAction: codeActionFinal, dossierId, utilisateurId: formateurId });
     // Appel SmartOF déclenché APRÈS la transaction (pas dans trx ci-dessus) : c'est un appel
     // réseau vers un tiers, potentiellement lent — le tenir dans la transaction garderait la
     // connexion DB ouverte (et les lignes qu'elle verrouille) pendant toute la durée de cet

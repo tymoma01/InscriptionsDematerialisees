@@ -5,6 +5,7 @@ const { cloturerRendezvousAvecTransition } = require('../../core/rendezvous/clot
 const { ErreurRendezvousDossierClos } = require('../../core/rendezvous/rendezvousService');
 const dossierRepository = require('../../core/dossier/dossierRepository');
 const { envoyerEmailFormationValidee } = require('../../core/dossier/notificationFormationValideeService');
+const { envoyerEmailSiTransitionNonRetenu } = require('../../core/dossier/notificationCandidatNonRetenuService');
 const embaucheService = require('../../core/dossier/embaucheService');
 const blacklistService = require('../../core/dossier/blacklistService');
 const { ErreurInformationsPiecesNonConfirmees } = require('../../core/dossier/informationsPiecesService');
@@ -215,6 +216,10 @@ router.post('/', requirePermission('gestionTransitions'), async (req, res, next)
         console.error(`Échec de l'envoi de l'email "Formation validée" pour le dossier "${dossierId}" :`, erreur.message);
       });
     }
+
+    // E-mail « candidature non retenue » (invalider_test / invalider_formation) : après
+    // l'enregistrement de la transition, jamais bloquant (le service ne lève pas).
+    await envoyerEmailSiTransitionNonRetenu(req.entite, { codeAction, dossierId, utilisateurId: req.utilisateur.id });
 
     if (rendezvousId) {
       // Journalisé séparément (même patron que PATCH /rendezvous/:id, rendezvous.routes.js) :
