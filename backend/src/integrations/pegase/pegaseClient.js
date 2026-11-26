@@ -1,5 +1,6 @@
 const { obtenirSecret } = require('../../core/securite/keyVaultClient');
 const { NODE_ENV } = require('../../config/env');
+const simulation = require('./pegaseSimulation');
 
 // Client des web services Pégase (IDSoft, doc « Web Services Appli Externe v1.58 »). ACCECIT a une
 // base Pégase par division (Hôtellerie, Tertiaire), chacune avec son propre token : chaque appel
@@ -16,6 +17,8 @@ const DELAI_MS = 60_000;
 const nomSecret = (secret) => (NODE_ENV === 'production' ? secret : `${secret}-dev`);
 
 class ErreurPegase extends Error {}
+// Jeton absent de Key Vault : Pégase n'est pas configuré dans cet environnement (aucun appel n'a eu lieu).
+class ErreurPegaseNonConfigure extends ErreurPegase {}
 
 // Pégase détaille une erreur 422 sous la forme {"ressource": {"ERROR": "message"}} (doc §2.1.3) ;
 // la casse de la clé varie selon les web services (« Erreur » observé sur nbPersonnelActif).
@@ -36,14 +39,21 @@ async function messageErreur(reponse, ressource) {
 
 // Une session par envoi : POST /session avec le token, l'id renvoyé part ensuite dans l'en-tête
 // X-SessionId de chaque appel (doc §2.2). `base` : { url?, secret }.
-async function ouvrirSession(base) {
+// `contexte.identite` : personne recherchée, utilisée seulement par le mode simulé (voir pegaseSimulation.js)
+// pour choisir le scénario (« Panne » = Pégase indisponible) ; ignorée par le vrai client.
+async function ouvrirSession(base, contexte) {
+  if (simulation.simulationActive()) {
+    if (simulation.estScenarioPanne(contexte?.identite)) throw new ErreurPegase('Pégase simulé : indisponible (PEGASE_SIMULATION).');
+    console.info('Pégase simulé (PEGASE_SIMULATION) : aucune requête réelle.');
+    return { simule: true, secret: base.secret };
+  }
   const url = (base.url ?? URL_PAR_DEFAUT).replace(/\/+$/, '');
   const secret = nomSecret(base.secret);
   let token;
   try {
     token = await obtenirSecret(secret);
   } catch (erreur) {
-    throw new ErreurPegase(`Token Pégase introuvable dans Key Vault (secret « ${secret} »).`, { cause: erreur });
+    throw new ErreurPegaseNonConfigure(`Token Pégase introuvable dans Key Vault (secret « ${secret} »).`, { cause: erreur });
   }
   const reponse = await fetch(`${url}/session`, {
     method: 'POST',
@@ -77,6 +87,7 @@ async function appeler(session, methode, ressource, { parametres, corps } = {}) 
 // deux lectures. Les fiches complètes (NIR, IBAN…) ne sortent jamais de ce module : seuls les
 // champs utiles au contrôle de doublon et aux référentiels sont gardés.
 async function listerSalaries(session) {
+  if (session.simule) return simulation.salariesDeLaBase(session.secret);
   const [visibles, caches] = await Promise.all([
     appeler(session, 'GET', 'personnels', { parametres: { cache: '0' } }),
     appeler(session, 'GET', 'personnels', { parametres: { cache: '1' } }),
@@ -87,6 +98,8 @@ async function listerSalaries(session) {
     prenom: salarie.prenom,
     dateNaissance: salarie.dateNaissance,
     numeroSS: salarie.numeroSS,
+    agence: salarie.agence,
+    libelleAgence: salarie.libelleAgence ?? salarie.nomAgence,
     nationalite: salarie.nationalite,
     nomNationalite: salarie.nomNationalite,
     pays: salarie.pays,
@@ -96,6 +109,7 @@ async function listerSalaries(session) {
 
 // Création : PUT /personnel sans identifiant (doc §3.10.11). Renvoie l'id du salarié créé.
 async function creerSalarie(session, salarie) {
+  if (session.simule) return simulation.idCreationSimulee();
   const resultat = await appeler(session, 'PUT', 'personnel', { corps: salarie });
   if (!resultat?.id) throw new ErreurPegase("Pégase n'a pas renvoyé l'identifiant du salarié créé.");
   return String(resultat.id);
@@ -103,6 +117,7 @@ async function creerSalarie(session, salarie) {
 
 // Ajout d'un document sur un salarié : fichier en base64 (doc §3.10.1).
 async function ajouterDocument(session, { personnelId, nomFichier, contenu, libelle, codeTypeDocument }) {
+  if (session.simule) return;
   await appeler(session, 'PUT', 'ajoutDocPersonnel', {
     corps: {
       personnel: personnelId,
@@ -114,4 +129,4 @@ async function ajouterDocument(session, { personnelId, nomFichier, contenu, libe
   });
 }
 
-module.exports = { ErreurPegase, ouvrirSession, listerSalaries, creerSalarie, ajouterDocument };
+module.exports = { ErreurPegase, ErreurPegaseNonConfigure, ouvrirSession, listerSalaries, creerSalarie, ajouterDocument };

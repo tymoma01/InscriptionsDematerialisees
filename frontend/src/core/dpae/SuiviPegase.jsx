@@ -21,7 +21,8 @@ const STATUTS_SANS_ALERTE = new Set(['doublon', 'retrouve']);
 
 function titre(pegase) {
   if (pegase.enCours) return pegase.recherche ? 'Recherche dans Pégase en cours…' : 'Création dans Pégase en cours…';
-  if (!pegase.statut) return 'Pas encore transmis à Pégase';
+  // « a_creer » : choix « Créer quand même » enregistré, création pas encore faite.
+  if (!pegase.statut || pegase.statut === 'a_creer') return 'Pas encore transmis à Pégase';
   if (pegase.statut === 'erreur') return pegase.recherche ? 'Échec de la recherche dans Pégase' : 'Échec de la création dans Pégase';
   return TITRE_PAR_STATUT[pegase.statut];
 }
@@ -58,7 +59,7 @@ export default function SuiviPegase({ pegase, demandeId, utilisateur, onRecharge
     }
   };
 
-  const variante = enAttente || !pegase.statut ? 'attente' : pegase.statut;
+  const variante = enAttente || !pegase.statut || pegase.statut === 'a_creer' ? 'attente' : pegase.statut;
 
   return (
     <section className={`page-detail-dpae__bloc suivi-pegase suivi-pegase--${variante}`}>

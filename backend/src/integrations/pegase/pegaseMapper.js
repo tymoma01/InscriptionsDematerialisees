@@ -133,6 +133,56 @@ function trouverSalarieExistant(salaries, { nir, nom, prenom, dateNaissance }) {
   return memesNomPrenom.length > 1 ? { homonymes: memesNomPrenom.length } : null;
 }
 
+// Vérification avant création (voir pegaseVerificationService.js) : toutes les fiches qui pourraient
+// être la même personne, de la plus sûre à la moins sûre. Distinct de trouverDoublon, qui ne renvoie
+// qu'une fiche et ne cherche que le nom exact : ici le nom de famille et le prénom sont aussi cherchés
+// À L'INTÉRIEUR du nom Pégase, pour retrouver les fiches créées par l'application (« # POSTE PRÉNOM NOM »).
+// - niveau « certain » : même NIR (13 premiers chiffres) ;
+// - niveau « identite » : mêmes nom et prénom et même date de naissance ;
+// - niveau « homonyme » : mêmes nom et prénom, date de naissance inconnue d'un des deux côtés.
+// Deux NIR connus et différents, ou deux dates de naissance connues et différentes : personnes différentes.
+// Jamais de NIR dans le résultat.
+const NIVEAUX_CORRESPONDANCE = Object.freeze(['certain', 'identite', 'homonyme']);
+const NOMBRE_MAX_CORRESPONDANCES = 20;
+
+const jetons = (valeur) => {
+  const texte = normaliserTexte(valeur);
+  return texte ? texte.split(' ') : [];
+};
+const contientTous = (jetonsSalarie, voulus) => voulus.length > 0 && voulus.every((jeton) => jetonsSalarie.includes(jeton));
+
+function niveauDeCorrespondance(salarie, { racine, date, jetonsNom, jetonsPrenom }) {
+  const racineSalarie = racineNir(salarie.numeroSS);
+  if (racine && racineSalarie) return racine === racineSalarie ? { niveau: 'certain', motif: 'même n° de sécurité sociale' } : null;
+
+  const jetonsSalarie = [...jetons(salarie.nom), ...jetons(salarie.prenom)];
+  if (!contientTous(jetonsSalarie, jetonsNom) || !contientTous(jetonsSalarie, jetonsPrenom)) return null;
+
+  const dateSalarie = dateIso(salarie.dateNaissance);
+  if (date && dateSalarie) return date === dateSalarie ? { niveau: 'identite', motif: 'mêmes nom, prénom et date de naissance' } : null;
+  return { niveau: 'homonyme', motif: 'mêmes nom et prénom (date de naissance inconnue)' };
+}
+
+function trouverCorrespondances(salaries, { nir, nom, prenom, dateNaissance }) {
+  const critere = { racine: racineNir(nir), date: dateIso(dateNaissance), jetonsNom: jetons(nom), jetonsPrenom: jetons(prenom) };
+  const correspondances = [];
+  for (const salarie of salaries) {
+    const resultat = niveauDeCorrespondance(salarie, critere);
+    if (!resultat) continue;
+    correspondances.push({
+      id: String(salarie.id),
+      nom: salarie.nom ?? '',
+      prenom: salarie.prenom ?? '',
+      dateNaissance: dateIso(salarie.dateNaissance) ?? null,
+      agence: salarie.libelleAgence ?? salarie.agence ?? null,
+      niveau: resultat.niveau,
+      motif: resultat.motif,
+    });
+  }
+  correspondances.sort((a, b) => NIVEAUX_CORRESPONDANCE.indexOf(a.niveau) - NIVEAUX_CORRESPONDANCE.indexOf(b.niveau));
+  return correspondances.slice(0, NOMBRE_MAX_CORRESPONDANCES);
+}
+
 // Fiche salarié à créer. `candidat` : forme de dossierRepository.trouverInscriptionCompleteParDossierId ;
 // `coordonnees` : bloc « coordonnees » ; `demande` : ligne de demandes_dpae ; `nir` : déchiffré
 // (chaîne vide si absent) ; `agence` : celle de la base Pégase visée. Renvoie aussi les avertissements : champs que la RH devra compléter.
@@ -195,6 +245,7 @@ module.exports = {
   construireReferentiels,
   trouverDoublon,
   trouverSalarieExistant,
+  trouverCorrespondances,
   nomPegase,
   construireSalariePegase,
 };

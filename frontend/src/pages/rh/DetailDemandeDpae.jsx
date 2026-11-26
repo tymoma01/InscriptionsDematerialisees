@@ -4,6 +4,7 @@ import PageBackOffice from '../../core/backOffice/PageBackOffice';
 import EnTeteBackOffice from '../../core/auth/EnTeteBackOffice';
 import StatutBadge from '../../core/workflow/StatutBadge';
 import ModaleConfirmationDpae from './ModaleConfirmationDpae';
+import ModaleChoixPegase from './ModaleChoixPegase';
 import NotesDossier from '../../core/dossier/NotesDossier';
 import {
   ACTION_METTRE_EN_ATTENTE,
@@ -103,6 +104,9 @@ const DESTINATION_REACTIVATION = {
   en_attente: 'à la RH',
 };
 
+// Codes de la réponse 409 de la validation qui demandent un choix à la RH (vérification Pégase).
+const CODES_CHOIX_PEGASE = ['pegase_correspondance', 'pegase_indisponible'];
+
 const ACTIONS_CONFIRMATION = {
   validation: { titre: 'Valider la demande ?', variante: 'validation' },
   rejet: { titre: 'Rejeter la demande ?', variante: 'rejet' },
@@ -144,6 +148,8 @@ export default function DetailDemandeDpae() {
   // confirmation (ModaleConfirmationDpae) pour toutes les actions.
   const [modaleOuverte, setModaleOuverte] = useState(null);
   const [motifRenvoi, setMotifRenvoi] = useState('');
+  // Réponse 409 du serveur à la validation : fiche(s) identique(s) dans Pégase ou vérification impossible.
+  const [choixPegase, setChoixPegase] = useState(null);
 
   const charger = () => {
     setChargement(true);
@@ -180,7 +186,13 @@ export default function DetailDemandeDpae() {
       setModaleOuverte(null);
       await charger();
     } catch (erreurRequete) {
-      if (erreurRequete.response?.status === 409) {
+      const reponse = erreurRequete.response;
+      if (reponse?.status === 409 && CODES_CHOIX_PEGASE.includes(reponse.data?.code)) {
+        setModaleOuverte(null);
+        setChoixPegase(reponse.data);
+        return;
+      }
+      if (reponse?.status === 409) {
         setModaleOuverte(null);
         setConflit(true);
       }
@@ -191,6 +203,18 @@ export default function DetailDemandeDpae() {
   };
 
   const valider = () => decider(() => validerDemande(demandeId, demande.version), 'Impossible de valider cette demande.');
+
+  // Validation avec le choix de la RH face à Pégase (« Utiliser cette fiche », « Créer quand même », valider
+  // sans vérification). « Annuler » ferme la fenêtre : la demande n'est pas validée.
+  const validerAvecChoixPegase = (choix) =>
+    decider(async () => {
+      await validerDemande(demandeId, demande.version, choix);
+      setChoixPegase(null);
+    }, 'Impossible de valider cette demande.');
+  const annulerChoixPegase = () => {
+    setChoixPegase(null);
+    setErreurAction(null);
+  };
 
   const rejeter = () => decider(() => rejeterDemande(demandeId, demande.version), 'Impossible de rejeter cette demande.');
 
@@ -543,6 +567,17 @@ export default function DetailDemandeDpae() {
             variante={ACTIONS_CONFIRMATION[modaleOuverte].variante}
             onConfirmer={{ validation: valider, rejet: rejeter, attente: mettreEnAttente, renvoi: renvoyer, renvoiFormateur: renvoyerAuFormateur, transmission: transmettre, envoiPlanning: envoyerAuPlanning, retransmission: retransmettre, reactivation: reactiver, classement: classerSansSuite }[modaleOuverte]}
             onAnnuler={fermerModale}
+            enCours={actionEnCours}
+            erreur={erreurAction}
+          />
+        )}
+        {choixPegase && (
+          <ModaleChoixPegase
+            choix={choixPegase}
+            onUtiliser={(pegasePersonnelId) => validerAvecChoixPegase({ action: 'utiliser', pegasePersonnelId })}
+            onCreer={() => validerAvecChoixPegase({ action: 'creer' })}
+            onValiderSansVerification={() => validerAvecChoixPegase({ action: 'valider_sans_verification' })}
+            onAnnuler={annulerChoixPegase}
             enCours={actionEnCours}
             erreur={erreurAction}
           />

@@ -70,8 +70,26 @@ export function telechargerPdfDemandes(demandeIds) {
 // Décisions : `version` est la version de la demande LUE par l'utilisateur (champ `version` de la
 // fiche). Si la demande a changé depuis, le serveur répond 409 « Cette demande a été modifiée
 // entre-temps. Rechargez-la. » et n'enregistre rien.
-export async function validerDemande(demandeId, version) {
-  await api.patch(`/dpae/${demandeId}/valider`, { version });
+//
+// `choixPegase` (facultatif) : choix de la RH quand le serveur a trouvé une fiche identique dans Pégase
+// (réponse 409 de code `pegase_correspondance`) ou n'a pas pu la vérifier (`pegase_indisponible`) :
+// { action: 'utiliser', pegasePersonnelId } | { action: 'creer' } | { action: 'valider_sans_verification' }.
+export async function validerDemande(demandeId, version, choixPegase) {
+  await api.patch(`/dpae/${demandeId}/valider`, choixPegase ? { version, choixPegase } : { version });
+}
+
+// Vérification dans Pégase depuis le formulaire (lecture seule, jamais bloquante) : renvoie
+// { verificationId, resultat: 'aucun' | 'trouve' | 'indisponible', correspondances, libelleBase, dateVerification }.
+// `demandeId` seulement en modification ; aucun NIR n'est renvoyé.
+export async function verifierSalarieDansPegase({ salarieNom, salariePrenom, candidatId, division, demandeId }) {
+  const { data } = await api.post('/dpae/pegase/verifier', {
+    salarieNom,
+    salariePrenom,
+    candidatId: candidatId || undefined,
+    division: division || undefined,
+    demandeId: demandeId || undefined,
+  });
+  return data;
 }
 
 // Relance de la création du salarié dans Pégase après un échec : le serveur répond tout de suite

@@ -1,0 +1,70 @@
+.verification-pegase {
+  margin: var(--espace-moyen) 0;
+  padding: var(--espace-moyen);
+  border: 1px solid var(--couleur-bordure);
+  border-radius: var(--rayon-bordure);
+  background-color: var(--couleur-fond-secondaire);
+}
+
+.verification-pegase__entete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-moyen);
+}
+
+.verification-pegase__resultat {
+  margin: var(--espace-petit) 0 0;
+  font-weight: 600;
+}
+
+.verification-pegase__resultat--aucun {
+  color: var(--couleur-succes);
+}
+
+.verification-pegase__resultat--trouve {
+  color: #b45309;
+}
+
+.verification-pegase__resultat--indisponible {
+  color: var(--couleur-texte-secondaire);
+}
+
+.verification-pegase__date {
+  margin: var(--espace-petit) 0 0;
+  font-size: 0.85rem;
+  color: var(--couleur-texte-secondaire);
+}
+
+.verification-pegase__liste {
+  list-style: none;
+  margin: var(--espace-petit) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-petit);
+}
+
+.verification-pegase__fiche {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-moyen);
+  padding: var(--espace-petit) var(--espace-moyen);
+  border: 1px solid var(--couleur-bordure-legere);
+  border-left: 4px solid #b45309;
+  border-radius: var(--rayon-bordure);
+  background-color: var(--couleur-fond);
+}
+
+.verification-pegase__fiche div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.9rem;
+}
+
+.verification-pegase__motif {
+  color: var(--couleur-texte-secondaire);
+  font-size: 0.8rem;
+}

@@ -26,6 +26,8 @@ const STATUT_CREE = 'cree';
 const STATUT_DOUBLON = 'doublon';
 const STATUT_RETROUVE = 'retrouve';
 const STATUT_ERREUR = 'erreur';
+// Choix « Créer quand même » enregistré avant la validation : création à faire, sans contrôle de doublon.
+const STATUT_A_CREER = 'a_creer';
 
 // Une demande à la fois : une relance pendant l'envoi automatique ne doit pas créer deux salariés.
 const demandesEnCours = new Set();
@@ -107,7 +109,8 @@ async function envoyerPieces(bd, entite, session, { base, personnelId, dossierId
 
 async function traiter(bd, entite, demande) {
   const suivi = await pegaseSalarieRepository.trouverSuivi(bd, demande.id);
-  if (suivi?.statut === STATUT_DOUBLON) return;
+  // Fiche existante rattachée par la vérification (« Utiliser cette fiche ») : rien à créer.
+  if (suivi?.statut === STATUT_DOUBLON || suivi?.statut === STATUT_RETROUVE) return;
 
   if (!demande.candidat_id) {
     await pegaseSalarieRepository.enregistrerSuivi(bd, demande.id, {
@@ -130,7 +133,8 @@ async function traiter(bd, entite, demande) {
     const nir = await dechiffrerNir(bd, entite, dossier.id);
     const salaries = await pegaseClient.listerSalaries(session);
 
-    const doublon = pegaseMapper.trouverDoublon(salaries, { nir, ...inscription.candidat });
+    // « Créer quand même » : choix explicite de la RH, enregistré et tracé (pegaseVerificationService).
+    const doublon = suivi?.creation_forcee ? null : pegaseMapper.trouverDoublon(salaries, { nir, ...inscription.candidat });
     if (doublon) {
       await pegaseSalarieRepository.enregistrerSuivi(bd, demande.id, {
         statut: STATUT_DOUBLON,
@@ -242,7 +246,7 @@ async function creerSalarieDepuisDemande(entite, demandeId) {
 // Relance possible tant que la demande validée n'a pas abouti : aucun envoi enregistré (serveur
 // redémarré pendant l'envoi), erreur, ou pièces non transmises.
 function relancePossible(suivi) {
-  if (!suivi) return true;
+  if (!suivi || suivi.statut === STATUT_A_CREER) return true;
   return suivi.statut === STATUT_ERREUR || (suivi.statut === STATUT_CREE && suivi.pieces_en_erreur.length > 0);
 }
 
@@ -269,4 +273,4 @@ async function suiviPourDemande(entite, demande) {
   };
 }
 
-module.exports = { creerSalarieDepuisDemande, suiviPourDemande };
+module.exports = { creerSalarieDepuisDemande, suiviPourDemande, estCreation, choisirBase, choisirBaseSalarieExistant, dechiffrerNir };

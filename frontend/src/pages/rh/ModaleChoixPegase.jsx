@@ -1,0 +1,73 @@
+import { useEffect, useState } from 'react';
+import { ListeCorrespondancesPegase } from '../../core/dpae/VerificationPegase';
+import './ModaleConfirmationDpae.css';
+
+// Fenêtre ouverte à la validation d'une nouvelle embauche quand le serveur a trouvé une fiche identique dans
+// Pégase (`pegase_correspondance`) ou n'a pas pu vérifier (`pegase_indisponible`). « Annuler » : la demande
+// n'est pas validée. « Utiliser cette fiche » : aucune création, l'identifiant existant est rattaché.
+// « Créer quand même » demande une confirmation avant d'être envoyé.
+export default function ModaleChoixPegase({ choix, onUtiliser, onCreer, onValiderSansVerification, onAnnuler, enCours, erreur }) {
+  const [confirmationCreation, setConfirmationCreation] = useState(false);
+  const indisponible = choix.code === 'pegase_indisponible';
+
+  useEffect(() => {
+    const surTouche = (evenement) => {
+      if (evenement.key === 'Escape' && !enCours) onAnnuler();
+    };
+    document.addEventListener('keydown', surTouche);
+    return () => document.removeEventListener('keydown', surTouche);
+  }, [enCours, onAnnuler]);
+
+  return (
+    <div className="modale-confirmation-dpae__fond">
+      <div className="modale-confirmation-dpae modale-confirmation-dpae--attente" role="dialog" aria-modal="true" aria-labelledby="titre-choix-pegase" style={{ maxWidth: '42rem' }}>
+        <h2 id="titre-choix-pegase">{indisponible ? 'Vérification Pégase impossible' : 'Un salarié identique existe déjà dans Pégase'}</h2>
+        <div className="modale-confirmation-dpae__corps">
+          {indisponible && choix.nonConfigure && <p>Pégase n’est pas configuré dans cet environnement : la vérification n’a pas pu être faite. Vous pouvez valider quand même.</p>}
+          {indisponible && !choix.nonConfigure && <p>Pégase ne répond pas : la vérification n’a pas pu être faite. Vous pouvez valider quand même, la création suivra le circuit habituel (suivi et relance).</p>}
+
+          {!indisponible && !confirmationCreation && (
+            <>
+              <p>Base {choix.libelleBase}. Choisissez la fiche à utiliser, ou créez une nouvelle fiche.</p>
+              <ListeCorrespondancesPegase correspondances={choix.correspondances} actionLibelle="Utiliser cette fiche" onAction={(fiche) => onUtiliser(fiche.id)} desactiver={enCours} />
+            </>
+          )}
+
+          {!indisponible && confirmationCreation && (
+            <p>
+              Confirmez-vous la création d’une nouvelle fiche dans Pégase, alors que la fiche n° {choix.correspondances.map((fiche) => fiche.id).join(', ')} existe déjà ? Ce choix sera tracé.
+            </p>
+          )}
+
+          {erreur && <p role="alert">{erreur}</p>}
+
+          <div className="modale-confirmation-dpae__actions">
+            <button type="button" onClick={onAnnuler} disabled={enCours}>
+              Annuler
+            </button>
+            {indisponible && (
+              <button type="button" onClick={onValiderSansVerification} disabled={enCours}>
+                {enCours ? 'Validation…' : 'Valider quand même'}
+              </button>
+            )}
+            {!indisponible && !confirmationCreation && (
+              <button type="button" onClick={() => setConfirmationCreation(true)} disabled={enCours}>
+                Créer quand même
+              </button>
+            )}
+            {!indisponible && confirmationCreation && (
+              <>
+                <button type="button" onClick={() => setConfirmationCreation(false)} disabled={enCours}>
+                  Retour
+                </button>
+                <button type="button" onClick={onCreer} disabled={enCours}>
+                  {enCours ? 'Validation…' : 'Confirmer la création'}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

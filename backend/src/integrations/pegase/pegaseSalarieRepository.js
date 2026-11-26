@@ -6,9 +6,12 @@ function trouverSuivi(bd, demandeId) {
 }
 
 // Une ligne par demande : chaque tentative remplace la précédente.
-function enregistrerSuivi(bd, demandeId, { statut, base = null, pegasePersonnelId = null, message = null, avertissements = [], piecesEnvoyees = [], piecesEnErreur = [] }) {
+// `creationForcee` : renseigné seulement par le choix « Créer quand même » (voir pegaseVerificationService) ;
+// absent, la valeur déjà enregistrée est conservée par le `merge` (jamais remise à faux par un nouvel envoi).
+function enregistrerSuivi(bd, demandeId, { statut, base = null, pegasePersonnelId = null, message = null, avertissements = [], piecesEnvoyees = [], piecesEnErreur = [], creationForcee }) {
   return bd('pegase_salaries')
     .insert({
+      ...(creationForcee === undefined ? {} : { creation_forcee: creationForcee }),
       demande_dpae_id: demandeId,
       statut,
       base,
@@ -40,4 +43,10 @@ async function libellesTypesPieces(bd, entiteId) {
   return new Map(types.map((type) => [type.code, type.libelle]));
 }
 
-module.exports = { trouverSuivi, enregistrerSuivi, trouverDernierDossierCandidat, libellesTypesPieces };
+// Suppression du suivi d'une demande si son statut est l'un de ceux donnés (choix de vérification
+// annulé ou remplacé avant la validation) : jamais un salarié déjà créé.
+function supprimerSuiviSiStatut(bd, demandeId, statuts) {
+  return bd('pegase_salaries').where({ demande_dpae_id: demandeId }).whereIn('statut', statuts).del();
+}
+
+module.exports = { trouverSuivi, enregistrerSuivi, supprimerSuiviSiStatut, trouverDernierDossierCandidat, libellesTypesPieces };

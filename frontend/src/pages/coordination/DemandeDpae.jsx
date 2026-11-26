@@ -28,6 +28,7 @@ import SelecteurPause from './SelecteurPause';
 import SelecteurSitesJour from './SelecteurSitesJour';
 import SelecteurSitesAffectation from './SelecteurSitesAffectation';
 import ModaleConfirmationDpae from '../rh/ModaleConfirmationDpae';
+import VerificationPegase from '../../core/dpae/VerificationPegase';
 import './DemandeDpae.css';
 
 // Types de demande — mêmes valeurs que demandeBodySchema (backend/src/api/routes/dpae.routes.js,
@@ -79,6 +80,23 @@ function FormulaireDemandeDpae({ demande, onRecharger }) {
   const navigate = useNavigate();
   const { utilisateur } = useSession();
   const [donnees, setDonnees] = useState(() => (demande ? donneesFormulaireDepuisDemande(demande) : donneesInitiales()));
+  // Vérification Pégase (facultative) : dernière vérification, et fiche retenue par « C'est cette personne »
+  // (`pegaseChoisiModifie` : le choix a changé dans cette session, il est alors envoyé avec la demande).
+  const [verificationPegase, setVerificationPegase] = useState(() => demande?.verificationPegase ?? null);
+  const [pegaseChoisi, setPegaseChoisi] = useState(() => (demande?.verificationPegase?.choix === 'c_est_cette_personne' ? demande.verificationPegase.pegasePersonnelIdChoisi : null));
+  const [pegaseChoisiModifie, setPegaseChoisiModifie] = useState(false);
+  const retenirFichePegase = (idPegase) => {
+    setPegaseChoisi(idPegase);
+    setPegaseChoisiModifie(true);
+  };
+  const apresVerificationPegase = (verification) => {
+    setVerificationPegase(verification);
+    if (pegaseChoisi && !verification.correspondances?.some((fiche) => fiche.id === pegaseChoisi)) retenirFichePegase(null);
+  };
+  const choisirFichePegase = (fiche) => {
+    retenirFichePegase(fiche.id);
+    definir('salarieDejaEmploye', true);
+  };
   // Vrai quand le serveur a refusé l'enregistrement (409) : la demande a changé depuis son
   // chargement. La saisie reste à l'écran ; recharger la remplace par la version à jour.
   const [conflit, setConflit] = useState(false);
@@ -314,6 +332,8 @@ function FormulaireDemandeDpae({ demande, onRecharger }) {
         heuresParMois: analyserHeuresParMois(heuresParMois) ?? undefined,
         semaineType,
         joursConcernes: donnees.joursConcernes.filter((jour) => jour.date),
+        verificationPegaseId: verificationPegase?.verificationId || undefined,
+        pegasePersonnelIdChoisi: pegaseChoisiModifie ? pegaseChoisi : undefined,
       };
       if (modification) {
         const resultat = await modifierDemande(demande.id, { ...corps, version: demande.version, noteModification: noteModification.trim() });
@@ -440,13 +460,30 @@ function FormulaireDemandeDpae({ demande, onRecharger }) {
                     type="radio"
                     name="salarieDejaEmploye"
                     checked={donnees.salarieDejaEmploye === false}
-                    onChange={() => definir('salarieDejaEmploye', false)}
+                    onChange={() => {
+                      definir('salarieDejaEmploye', false);
+                      if (pegaseChoisi) retenirFichePegase(null);
+                    }}
                   />
                   Non
                 </label>
               </fieldset>
               {erreurChamp('salarieDejaEmploye')}
             </div>
+
+            {peut(utilisateur, 'dpaePegaseVerification') && (
+              <VerificationPegase
+                nom={donnees.salarieNom}
+                prenom={donnees.salariePrenom}
+                candidatId={donnees.candidatId}
+                division={donnees.division}
+                demandeId={demande?.id}
+                verification={verificationPegase}
+                onVerifie={apresVerificationPegase}
+                onChoisir={choisirFichePegase}
+                pegasePersonnelIdChoisi={pegaseChoisi}
+              />
+            )}
 
             {/* Site(s) d'affectation : sélection d'un ou plusieurs sites du référentiel,
                 au moins un obligatoire (envoi bloqué sinon, voir envoyer) — contrôlé aussi côté
@@ -831,6 +868,21 @@ function FormulaireDemandeDpae({ demande, onRecharger }) {
                 </span>
                 <input type="text" value={donnees.salariePrenom} onChange={(e) => definir('salariePrenom', e.target.value)} required />
               </label>
+
+              {/* Tertiaire : vérification seulement. « Déjà employé » reste à Non, le rattachement à une fiche existante se fait à la validation par la RH. */}
+              {peut(utilisateur, 'dpaePegaseVerification') && (
+                <VerificationPegase
+                  nom={donnees.salarieNom}
+                  prenom={donnees.salariePrenom}
+                  candidatId={donnees.candidatId}
+                  division={donnees.division}
+                  demandeId={demande?.id}
+                  verification={verificationPegase}
+                  onVerifie={apresVerificationPegase}
+                  onChoisir={null}
+                  pegasePersonnelIdChoisi={null}
+                />
+              )}
 
               <div ref={refChamp('dateDebut')}>
                 <label>

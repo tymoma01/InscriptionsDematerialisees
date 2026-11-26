@@ -1,5 +1,11 @@
 require('dotenv').config();
 
+// Mode simulé du client Pégase (voir integrations/pegase/pegaseSimulation.js) : jamais en production,
+// le serveur refuse de démarrer plutôt que de simuler des créations de salariés.
+if (process.env.PEGASE_SIMULATION === 'true' && process.env.NODE_ENV === 'production') {
+  throw new Error('PEGASE_SIMULATION=true est interdit quand NODE_ENV=production.');
+}
+
 module.exports = {
   // 3001 par défaut en local (3000 déjà pris par nginx sur cette machine) — voir Dockerfile
   // pour la valeur de prod (ENV PORT, surchargée indépendamment de ce défaut).
