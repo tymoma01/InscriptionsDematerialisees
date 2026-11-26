@@ -83,12 +83,12 @@ describe('BarreNavigation : Planning Tertiaire', () => {
     expect(libellesOnglets().map(([libelle]) => libelle)).toContain('Suivi des formations');
   });
 
-  test('l’onglet DPAE du Planning Tertiaire ouvre le tableau de bord, « Demandes DPAE » est sa file de traitement', () => {
-    afficher(sessionDe('planning_tertiaire'), '/rh/dpae');
+  test('l’onglet DPAE du Planning Tertiaire : « Demandes DPAE » ouvre le suivi, comme le Planning Hôtellerie (la file de traitement est celle de la RH)', () => {
+    afficher(sessionDe('planning_tertiaire'), '/coordination/dpae/suivi');
     expect(libellesOnglets('Navigation DPAE')).toEqual([
       ['Tableau de bord DPAE', '/coordination/dpae/tableau-de-bord'],
       ['Demandes à valider', '/coordination/dpae/a-valider'],
-      ['Demandes DPAE', '/rh/dpae'],
+      ['Demandes DPAE', '/coordination/dpae/suivi'],
     ]);
     // Plus de sous-onglet de gestion des sites : le renommage se fait dans le formulaire.
     expect(libellesOnglets('Navigation DPAE').map(([libelle]) => libelle)).not.toContain('Sites du Tertiaire');

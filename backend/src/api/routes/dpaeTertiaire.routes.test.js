@@ -143,15 +143,15 @@ const demandeFiche = (division, surcharges = {}) => ({
   ...surcharges,
 });
 
-test('Fiche : accès hors périmètre -> 403 avec le message de l’entité ; dans le périmètre et Admin -> fiche', async (t) => {
+test('Fiche : accès hors périmètre -> 403 avec le message de l’entité ; dans le périmètre, RH et Admin -> fiche', async (t) => {
   mockerBase(t);
   const obtenir = t.mock.method(demandeDpaeService, 'obtenirDemande', async () => demandeFiche('tertiaire'));
-  for (const roleCode of ['rh', 'planning', 'inspecteur_hotellerie']) {
+  for (const roleCode of ['planning', 'inspecteur_hotellerie']) {
     const { res } = await appeler('get', '/:id', { params: { id: '5' }, roleCode });
     assert.equal(res.statut, 403, roleCode);
-    assert.deepEqual(res.corps, { erreur: "Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire." }, roleCode);
+    assert.deepEqual(res.corps, { erreur: "Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire et la RH." }, roleCode);
   }
-  for (const roleCode of ['planning_tertiaire', 'admin']) assert.equal((await appeler('get', '/:id', { params: { id: '5' }, roleCode })).res.statut, 200, roleCode);
+  for (const roleCode of ['planning_tertiaire', 'rh', 'admin']) assert.equal((await appeler('get', '/:id', { params: { id: '5' }, roleCode })).res.statut, 200, roleCode);
 
   obtenir.mock.restore();
   t.mock.method(demandeDpaeService, 'obtenirDemande', async () => demandeFiche('hotellerie'));
@@ -164,14 +164,14 @@ test('Fiche : accès hors périmètre -> 403 avec le message de l’entité ; da
 test('PDF : même refus par entité que la fiche, aucun PDF', async (t) => {
   mockerBase(t);
   t.mock.method(demandeDpaeService, 'obtenirDemande', async () => demandeFiche('tertiaire'));
-  const { res } = await appeler('get', '/:id/pdf', { params: { id: '5' }, roleCode: 'rh' });
+  const { res } = await appeler('get', '/:id/pdf', { params: { id: '5' }, roleCode: 'planning' });
   assert.equal(res.statut, 403);
   assert.match(res.corps.erreur, /^Cette demande concerne l'entité Tertiaire/);
 });
 
 test('Actions du service refusées par entité : 403 et message affiché tel quel (valider, rejeter, mettre en attente, renvoyer)', async (t) => {
   mockerBase(t);
-  const message = "Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire.";
+  const message = "Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire et la RH.";
   for (const [chemin, methode] of [
     ['/:id/valider', 'valider'],
     ['/:id/rejeter', 'rejeter'],

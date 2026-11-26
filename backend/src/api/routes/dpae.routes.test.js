@@ -203,11 +203,11 @@ test('DPAE : liste de suivi et fiche ouvertes à Admin, RH, Planning et Formateu
   }
 });
 
-test('DPAE : traitement (file, validation, rejet) réservé à la RH, au Planning Tertiaire et à l’Admin', () => {
-  for (const [methode, chemin] of [['get', '/'], ['patch', '/:id/valider'], ['patch', '/:id/rejeter']]) {
+test('DPAE : traitement (file, validation, rejet, relance Pégase) réservé à la RH et à l’Admin, jamais au Planning', () => {
+  for (const [methode, chemin] of [['get', '/'], ['patch', '/:id/valider'], ['patch', '/:id/rejeter'], ['patch', '/:id/mettre-en-attente'], ['post', '/:id/pegase/relancer']]) {
     const garde = gardeRoute(methode, chemin);
-    for (const roleCode of ['rh', 'admin', 'planning_tertiaire']) assert.equal(executerGarde(garde, roleCode).autorise, true, `${chemin} ${roleCode}`);
-    for (const roleCode of ['planning', 'accueil_coordination', 'formateur', 'inspecteur']) {
+    for (const roleCode of ['rh', 'admin']) assert.equal(executerGarde(garde, roleCode).autorise, true, `${chemin} ${roleCode}`);
+    for (const roleCode of ['planning', 'planning_tertiaire', 'accueil_coordination', 'formateur', 'inspecteur', 'inspecteur_hotellerie']) {
       assert.equal(executerGarde(garde, roleCode).statut, 403, `${chemin} ${roleCode}`);
     }
   }

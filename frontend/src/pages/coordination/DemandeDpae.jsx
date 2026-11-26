@@ -124,7 +124,7 @@ function FormulaireDemandeDpae({ demande, onRecharger }) {
   const echelonsParPoste = echelonsDeLaDivision(configuration, donnees.division);
   const postes = postesProposes(donnees.division);
   const libelleEnvoi =
-    tertiaire ? 'Envoyer au Planning Tertiaire' : peut(utilisateur, 'dpaeCreationSoumiseAuPlanning') ? 'Envoyer au Planning' : 'Envoyer à la RH';
+    peut(utilisateur, 'dpaeCreationSoumiseAuPlanning') ? (tertiaire ? 'Envoyer au Planning Tertiaire' : 'Envoyer au Planning') : 'Envoyer à la RH';
 
   // Entité imposée : appliquée au formulaire dès que la configuration est connue (candidat choisi compris).
   useEffect(() => {

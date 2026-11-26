@@ -3,8 +3,8 @@
 //
 // - ACCUEIL_COORDINATION : saisie, pièces, planification des tests, relances.
 // - PLANNING (affiché « Planning Hôtellerie ») : droits d'Accueil/Coordination + forçage de statut + DPAE
-//   de l'Hôtellerie. PLANNING_TERTIAIRE (« Planning Tertiaire ») : mêmes droits, limité au Tertiaire et
-//   traite lui-même les DPAE du Tertiaire. Les deux sont une seule définition de droits paramétrée par
+//   de l'Hôtellerie. PLANNING_TERTIAIRE (« Planning Tertiaire ») : mêmes droits, limité au Tertiaire.
+//   Aucun Planning ne valide une DPAE : il la transmet à la RH ou la renvoie à son auteur. Les deux sont une seule définition de droits paramétrée par
 //   entité (PLANNING_PAR_ENTITE, permissions.js).
 // - FORMATEUR (affiché « Formateur Hôtellerie ») : évalue les tests hôtellerie.
 // - INSPECTEUR (affiché « Formateur Tertiaire ») : évalue les tests bureau. Le périmètre « bureau
@@ -14,7 +14,7 @@
 //   action sur un dossier. Code distinct de 'inspecteur' : les comparaisons de rôle sont toujours
 //   exactes, jamais par préfixe.
 // - ADMIN : tous les droits.
-// - RH : traitement des demandes DPAE, consultation des dossiers.
+// - RH : traitement des demandes DPAE des deux entités, consultation des dossiers.
 // - SYSTEME : jamais connecté (compte inactif) ; sert d'auteur aux transitions automatiques pour
 //   que historique_statuts.utilisateur_id reste exact (traçabilité RGPD).
 const ROLES = Object.freeze({
@@ -41,12 +41,11 @@ const PLANNING_PAR_ENTITE = Object.freeze({
 const ROLES_PLANNING = Object.freeze(Object.values(PLANNING_PAR_ENTITE));
 
 // Entité DPAE à laquelle un rôle est limité ; un rôle absent (Admin) n'est limité à aucune entité.
-// L'Inspecteur Hôtellerie et la RH sont limités à l'Hôtellerie ; le Formateur Tertiaire (code
-// « inspecteur ») et le Planning Tertiaire au Tertiaire.
+// Le Planning Hôtellerie et l'Inspecteur Hôtellerie sont limités à l'Hôtellerie ; le Formateur Tertiaire
+// (code « inspecteur ») et le Planning Tertiaire au Tertiaire. La RH traite les deux.
 const ENTITE_DPAE_PAR_ROLE = Object.freeze({
   [ROLES.PLANNING]: ENTITES.HOTELLERIE,
   [ROLES.INSPECTEUR_HOTELLERIE]: ENTITES.HOTELLERIE,
-  [ROLES.RH]: ENTITES.HOTELLERIE,
   [ROLES.PLANNING_TERTIAIRE]: ENTITES.TERTIAIRE,
   [ROLES.INSPECTEUR]: ENTITES.TERTIAIRE,
 });

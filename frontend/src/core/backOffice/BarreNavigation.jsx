@@ -5,9 +5,9 @@ import { peut } from '../auth/permissions';
 import { ROLES_VUES, SECTEURS_VUES } from '../referentiels/rolesVues';
 import './BarreNavigation.css';
 
-// Rôles dont la page « Demandes DPAE » est la file de traitement (la RH pour l'Hôtellerie, le Planning
-// Tertiaire pour le Tertiaire) ; les autres arrivent sur le suivi des demandes.
-const ouvreLaFileDeTraitementDpae = (roleCode) => roleCode === 'rh' || roleCode === 'planning_tertiaire';
+// Rôle dont la page « Demandes DPAE » est la file de traitement (la RH, pour les deux entités) ; les autres
+// arrivent sur le suivi des demandes.
+const ouvreLaFileDeTraitementDpae = (roleCode) => roleCode === 'rh';
 
 // Catalogue des destinations back-office (refonte navigation, 2026-08-17 ; fusion de "Back-
 // office recruteur" dans "Dossiers candidats", voir App.jsx ; étendu au parcours Formateur/

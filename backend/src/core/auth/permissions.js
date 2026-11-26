@@ -78,11 +78,11 @@ const PERMISSIONS = {
   // Le Formateur Tertiaire (INSPECTEUR) crée et suit SES demandes du Tertiaire ; le périmètre d'entité de
   // chaque rôle (Hôtellerie / Tertiaire) est appliqué par core/dpae/entiteDpae.js.
   dpaeCreation: [...PLANNINGS, ADMIN, INSPECTEUR_HOTELLERIE, INSPECTEUR],
-  // Traitement d'une demande envoyée (valider, rejeter, mettre en attente) : la RH pour l'Hôtellerie, le
-  // Planning Tertiaire pour le Tertiaire (jamais l'inverse : refus par entité), l'Admin pour les deux.
-  dpaeTraitementRh: [RH, ADMIN, ROLES.PLANNING_TERTIAIRE],
+  // Traitement d'une demande envoyée (valider, rejeter, mettre en attente) : la RH et l'Admin, pour les deux
+  // entités. Jamais le Planning : la validation crée le salarié dans Pégase, elle reste une décision RH.
+  dpaeTraitementRh: [RH, ADMIN],
   // Relance de la création du salarié dans Pégase (et de l'envoi de ses pièces) après un échec.
-  dpaeRelancePegase: [RH, ADMIN, ROLES.PLANNING_TERTIAIRE],
+  dpaeRelancePegase: [RH, ADMIN],
   dpaeConsultation: [ADMIN, RH, ...PLANNINGS, INSPECTEUR_HOTELLERIE, INSPECTEUR],
   // Parmi eux, qui voit TOUTES les demandes de son entité (les autres : seulement les leurs).
   dpaeConsultationToutes: [ADMIN, RH, ...PLANNINGS, INSPECTEUR_HOTELLERIE],
@@ -92,12 +92,11 @@ const PERMISSIONS = {
   // … et, parmi eux, ceux qui peuvent modifier la demande de n'importe quel auteur (les autres :
   // seulement les leurs). Règle par demande : demandeDpaeService.peutModifierDemande.
   dpaeModificationToutes: [...PLANNINGS, ADMIN],
-  // Passage par le Planning : un Inspecteur Hôtellerie soumet ses demandes au Planning (qui les
-  // transmet à la RH ou les lui renvoie) ; les autres rôles créateurs les envoient directement à la RH
-  // (Hôtellerie) ou au Planning Tertiaire (Tertiaire).
-  dpaeCreationSoumiseAuPlanning: [INSPECTEUR_HOTELLERIE],
-  // Planning : transmettre à la RH (Hôtellerie) et renvoyer à l'auteur (Hôtellerie : Planning Hôtellerie ;
-  // Tertiaire : Planning Tertiaire).
+  // Passage par le Planning : l'Inspecteur Hôtellerie et le Formateur Tertiaire soumettent leurs demandes au
+  // Planning de leur entité (qui les transmet à la RH ou les leur renvoie) ; les autres rôles créateurs les
+  // envoient directement à la RH.
+  dpaeCreationSoumiseAuPlanning: [INSPECTEUR_HOTELLERIE, INSPECTEUR],
+  // Planning : transmettre à la RH et renvoyer à l'auteur (chaque Planning dans son entité).
   dpaeValidationPlanning: [...PLANNINGS, ADMIN],
   // Voir les demandes « À valider par le Planning » et « Renvoyée à l'inspecteur » : tous les rôles
   // de consultation sauf la RH, qui n'en a connaissance qu'une fois la demande transmise.
@@ -107,8 +106,8 @@ const PERMISSIONS = {
   dpaeClassementSansSuite: [INSPECTEUR_HOTELLERIE, INSPECTEUR, ...PLANNINGS, ADMIN],
   dpaeClassementSansSuiteToutes: [...PLANNINGS, ADMIN],
   dpaeTableauDeBord: [ADMIN, RH, ...PLANNINGS],
-  // Renvoyer une demande corrigée au Planning (« Renvoyée à l'inspecteur » -> « À valider par le Planning »,
-  // ou « À traiter » pour le Tertiaire) : l'auteur (Inspecteur Hôtellerie, Formateur Tertiaire), ou l'Admin.
+  // Renvoyer une demande corrigée au Planning (« Renvoyée à l'inspecteur » -> « À valider par le Planning ») :
+  // l'auteur (Inspecteur Hôtellerie, Formateur Tertiaire), ou l'Admin.
   dpaeEnvoiPlanning: [INSPECTEUR_HOTELLERIE, INSPECTEUR, ADMIN],
   dpaeEnvoiPlanningToutes: [ADMIN],
   // Renvoyer à la RH une demande « En attente » une fois complétée : l'auteur, ou le Planning et
@@ -124,7 +123,7 @@ const PERMISSIONS = {
   // Renommer les sites d'affectation du Tertiaire depuis le formulaire (leur création est ouverte aux demandeurs).
   gestionSitesTertiaire: [ROLES.PLANNING_TERTIAIRE, ADMIN],
   // Voir et filtrer les demandes des deux entités (Hôtellerie et Tertiaire) : les autres rôles sont limités à la leur.
-  dpaeToutesEntites: [ADMIN],
+  dpaeToutesEntites: [ADMIN, RH],
   // Recherche d'un candidat pour le champ « Nom » d'une demande.
   rechercheCandidats: [...PLANNINGS, ADMIN, INSPECTEUR_HOTELLERIE, INSPECTEUR, RH],
 

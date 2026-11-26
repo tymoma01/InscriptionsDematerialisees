@@ -116,9 +116,9 @@ const ACTIONS_CONFIRMATION = {
   classement: { titre: 'Classer la demande sans suite ?', variante: 'classement' },
 };
 
-// Titre de la fenêtre de confirmation ; une demande du Tertiaire s'adresse au Planning Tertiaire et non à la RH.
+// Titre de la fenêtre de confirmation ; une demande du Tertiaire est renvoyée au Planning Tertiaire.
 function titreModale(action, tertiaire) {
-  if (tertiaire && (action === 'envoiPlanning' || action === 'retransmission')) return 'Renvoyer la demande au Planning Tertiaire ?';
+  if (tertiaire && action === 'envoiPlanning') return 'Renvoyer la demande au Planning Tertiaire ?';
   return ACTIONS_CONFIRMATION[action].titre;
 }
 
@@ -128,7 +128,7 @@ export default function DetailDemandeDpae() {
   const peutTraiter = peut(utilisateur, 'dpaeTraitementRh');
   const peutValiderPlanning = peut(utilisateur, 'dpaeValidationPlanning');
   // Retour vers la liste d'où l'on vient selon le rôle : file RH pour la RH, suivi pour les autres.
-  const cheminListe = ['rh', 'planning_tertiaire'].includes(utilisateur?.roleCode) ? '/rh/dpae' : '/coordination/dpae/suivi';
+  const cheminListe = utilisateur?.roleCode === 'rh' ? '/rh/dpae' : '/coordination/dpae/suivi';
   const navigate = useNavigate();
   // Message de confirmation transmis par le formulaire de modification après l'enregistrement.
   const confirmation = useLocation().state?.confirmation;
@@ -251,10 +251,6 @@ export default function DetailDemandeDpae() {
   const peutAjouterNote = peut(utilisateur, 'dpaeNotes') && (peut(utilisateur, 'dpaeNotesToutes') || demande.demandeur_id === utilisateur?.id);
   const actionsPlanning = peutValiderPlanning && transitionPossible(ACTION_TRANSMETTRE_RH, demande.statut);
   const tertiaire = estDemandeTertiaire(demande);
-  // « Renvoyer au formateur » : demande du Tertiaire créée par le Formateur Tertiaire, depuis « À traiter » ou
-  // « En attente » (jamais sur une demande créée par le Planning Tertiaire ; le serveur revérifie).
-  const peutRenvoyerAuFormateur =
-    tertiaire && peutValiderPlanning && demande.demandeur_role_code === 'inspecteur' && transitionPossible(ACTION_RENVOYER_INSPECTEUR, demande.statut);
   // « Envoyer au Planning » : l'auteur Inspecteur Hôtellerie (ou l'Admin) renvoie sa demande corrigée.
   const actionsEnvoiPlanning =
     peut(utilisateur, 'dpaeEnvoiPlanning') &&
@@ -465,7 +461,7 @@ export default function DetailDemandeDpae() {
 
         {/* Une seule rangée d'actions : « Classer sans suite » seul à gauche (l'auteur Inspecteur Hôtellerie, ou
             Planning et Admin pour toute demande ; le serveur revérifie), les autres actions à droite. */}
-        {(peutClasser || peutReactiver || actionsEnvoiPlanning || actionsRetransmission || actionsPlanning || actionsRh || peutRenvoyerAuFormateur) && (
+        {(peutClasser || peutReactiver || actionsEnvoiPlanning || actionsRetransmission || actionsPlanning || actionsRh) && (
           <section className="page-detail-dpae__actions">
             <div className="page-detail-dpae__actions-gauche">
               {peutClasser && (
@@ -492,21 +488,24 @@ export default function DetailDemandeDpae() {
             )}
             {actionsRetransmission && (
               <button type="button" className="page-detail-dpae__valider" onClick={() => setModaleOuverte('retransmission')} disabled={actionEnCours}>
-                {tertiaire ? 'Renvoyer au Planning Tertiaire' : 'Transmettre à la RH'}
-              </button>
-            )}
-            {peutRenvoyerAuFormateur && (
-              <button type="button" className="page-detail-dpae__mettre-en-attente" onClick={() => setModaleOuverte('renvoiFormateur')} disabled={actionEnCours}>
-                Renvoyer au formateur
+                Transmettre à la RH
               </button>
             )}
             {actionsPlanning && (
               <>
-                {transitionPossible(ACTION_RENVOYER_INSPECTEUR, demande.statut) && (
-                  <button type="button" className="page-detail-dpae__mettre-en-attente" onClick={() => setModaleOuverte('renvoi')} disabled={actionEnCours}>
-                    Renvoyer à l’inspecteur
-                  </button>
-                )}
+                {transitionPossible(ACTION_RENVOYER_INSPECTEUR, demande.statut) &&
+                  (tertiaire ? (
+                    // Tertiaire : renvoi au Formateur Tertiaire auteur, avec un motif obligatoire (le serveur revérifie).
+                    demande.demandeur_role_code === 'inspecteur' && (
+                      <button type="button" className="page-detail-dpae__mettre-en-attente" onClick={() => setModaleOuverte('renvoiFormateur')} disabled={actionEnCours}>
+                        Renvoyer au formateur
+                      </button>
+                    )
+                  ) : (
+                    <button type="button" className="page-detail-dpae__mettre-en-attente" onClick={() => setModaleOuverte('renvoi')} disabled={actionEnCours}>
+                      Renvoyer à l’inspecteur
+                    </button>
+                  ))}
                 <button type="button" className="page-detail-dpae__valider" onClick={() => setModaleOuverte('transmission')} disabled={actionEnCours}>
                   Transmettre à la RH
                 </button>

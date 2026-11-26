@@ -26,12 +26,12 @@ vi.mock('../../core/dossier/NotesDossier', () => ({ default: () => <p>notes de l
 vi.mock('../../core/dossier/BoutonBlacklister', () => ({ default: () => null }));
 vi.mock('../../core/dpae/TelechargementPdfDpae', () => ({ BoutonTelechargerPdfDemande: () => null }));
 
-// Fiche d'une demande du Tertiaire : le Planning Tertiaire la traite jusqu'au bout et peut la renvoyer au
-// formateur (motif obligatoire) ; jamais pour une demande qu'il a lui-même créée.
+// Fiche d'une demande du Tertiaire : le Planning Tertiaire transmet à la RH ou renvoie au formateur (motif
+// obligatoire), depuis « À valider par le Planning » ; seule la RH valide, rejette ou met en attente.
 const PLANNING_TERTIAIRE = {
   id: 8,
   roleCode: 'planning_tertiaire',
-  permissions: ['dpaeConsultation', 'dpaeTraitementRh', 'dpaeValidationPlanning', 'dpaeClassementSansSuite', 'dpaeClassementSansSuiteToutes', 'dpaeNotes', 'dpaeNotesToutes'],
+  permissions: ['dpaeConsultation', 'dpaeValidationPlanning', 'dpaeClassementSansSuite', 'dpaeClassementSansSuiteToutes', 'dpaeNotes', 'dpaeNotesToutes'],
 };
 const FORMATEUR_TERTIAIRE = { id: 5, roleCode: 'inspecteur', permissions: ['dpaeConsultation', 'dpaeEnvoiPlanning', 'dpaeRetransmissionRh', 'dpaeClassementSansSuite', 'dpaeNotes'] };
 const RH = { id: 4, roleCode: 'rh', permissions: ['dpaeConsultation', 'dpaeTraitementRh'] };
@@ -79,29 +79,34 @@ afterEach(() => {
 const bouton = (nom) => screen.queryByRole('button', { name: nom });
 
 describe('Fiche d’une demande du Tertiaire', () => {
-  it('le Planning Tertiaire peut valider, rejeter, mettre en attente, classer sans suite et renvoyer au formateur', async () => {
+  it('le Planning Tertiaire transmet à la RH ou renvoie au formateur une demande « À valider par le Planning », sans jamais valider', async () => {
+    afficher(PLANNING_TERTIAIRE, { statut: 'a_valider_planning' });
+    await screen.findByRole('button', { name: 'Transmettre à la RH' });
+    for (const nom of ['Transmettre à la RH', 'Classer sans suite', 'Renvoyer au formateur']) expect(bouton(nom), nom).toBeTruthy();
+    for (const nom of ['Valider', 'Rejeter', 'Mettre en attente', 'Renvoyer à l’inspecteur']) expect(bouton(nom), nom).toBeNull();
+  });
+
+  it('demande envoyée à la RH : le Planning Tertiaire ne peut ni la valider, ni la rejeter, ni la renvoyer', async () => {
     afficher(PLANNING_TERTIAIRE);
+    await screen.findByText('notes de la demande');
+    for (const nom of ['Valider', 'Rejeter', 'Mettre en attente', 'Renvoyer au formateur', 'Transmettre à la RH']) expect(bouton(nom), nom).toBeNull();
+  });
+
+  it('la RH valide, rejette ou met en attente une demande du Tertiaire', async () => {
+    afficher(RH);
     await screen.findByRole('button', { name: 'Valider' });
-    for (const nom of ['Valider', 'Rejeter', 'Mettre en attente', 'Classer sans suite', 'Renvoyer au formateur']) expect(bouton(nom), nom).toBeTruthy();
-    // Jamais de passage par la RH.
-    expect(bouton('Transmettre à la RH')).toBeNull();
+    for (const nom of ['Valider', 'Rejeter', 'Mettre en attente']) expect(bouton(nom), nom).toBeTruthy();
+    expect(bouton('Renvoyer au formateur')).toBeNull();
   });
 
   it('« Renvoyer au formateur » absent sur une demande créée par le Planning Tertiaire lui-même', async () => {
-    afficher(PLANNING_TERTIAIRE, { demandeur_id: 8, demandeur_role_code: 'planning_tertiaire' });
-    await screen.findByRole('button', { name: 'Valider' });
-    expect(bouton('Renvoyer au formateur')).toBeNull();
-    expect(bouton('Rejeter')).toBeTruthy();
-  });
-
-  it('« Renvoyer au formateur » absent sur une demande de l’Hôtellerie (circuit inchangé : renvoi depuis « À valider » seulement)', async () => {
-    afficher(PLANNING_TERTIAIRE, { division: 'hotellerie', demandeur_role_code: 'inspecteur_hotellerie' });
-    await screen.findByText('notes de la demande');
+    afficher(PLANNING_TERTIAIRE, { statut: 'a_valider_planning', demandeur_id: 8, demandeur_role_code: 'planning_tertiaire' });
+    await screen.findByRole('button', { name: 'Transmettre à la RH' });
     expect(bouton('Renvoyer au formateur')).toBeNull();
   });
 
   it('le renvoi demande un motif : « Confirmer » transmet version et motif, la demande est rechargée', async () => {
-    afficher(PLANNING_TERTIAIRE);
+    afficher(PLANNING_TERTIAIRE, { statut: 'a_valider_planning' });
     fireEvent.click(await screen.findByRole('button', { name: 'Renvoyer au formateur' }));
     const fenetre = await screen.findByRole('dialog');
     expect(within(fenetre).getByRole('heading', { name: 'Renvoyer la demande au formateur ?' })).toBeTruthy();
@@ -112,7 +117,7 @@ describe('Fiche d’une demande du Tertiaire', () => {
 
   it('renvoi sans motif : le refus du serveur « Le motif du renvoi est obligatoire. » s’affiche dans la fenêtre, restée ouverte', async () => {
     dpaeService.renvoyerDemandeAInspecteur.mockRejectedValueOnce({ response: { status: 400, data: { erreur: 'Le motif du renvoi est obligatoire.' } } });
-    afficher(PLANNING_TERTIAIRE);
+    afficher(PLANNING_TERTIAIRE, { statut: 'a_valider_planning' });
     fireEvent.click(await screen.findByRole('button', { name: 'Renvoyer au formateur' }));
     const fenetre = await screen.findByRole('dialog');
     fireEvent.click(within(fenetre).getByRole('button', { name: 'Confirmer' }));
@@ -138,8 +143,8 @@ describe('Fiche d’une demande du Tertiaire', () => {
   });
 
   it('accès hors périmètre : le message du serveur est affiché tel quel à la place de la fiche', async () => {
-    useSession.mockReturnValue({ utilisateur: RH, chargement: false });
-    dpaeService.obtenirDemande.mockRejectedValue({ response: { status: 403, data: { erreur: "Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire." } } });
+    useSession.mockReturnValue({ utilisateur: { id: 2, roleCode: 'planning', permissions: ['dpaeConsultation'] }, chargement: false });
+    dpaeService.obtenirDemande.mockRejectedValue({ response: { status: 403, data: { erreur: "Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire et la RH." } } });
     render(
       <MemoryRouter initialEntries={['/rh/dpae/7']}>
         <Routes>
@@ -147,7 +152,7 @@ describe('Fiche d’une demande du Tertiaire', () => {
         </Routes>
       </MemoryRouter>,
     );
-    expect((await screen.findByRole('alert')).textContent).toBe("Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire.");
+    expect((await screen.findByRole('alert')).textContent).toBe("Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire et la RH.");
   });
 });
 

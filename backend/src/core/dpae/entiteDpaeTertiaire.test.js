@@ -14,8 +14,9 @@ const statutsDpae = require('./statutsDpae');
 const { aPermission } = require('../auth/permissions');
 const { ROLES } = require('../auth/rbac');
 
-// Circuit DPAE du Tertiaire : le Planning Tertiaire traite lui-même les demandes du Formateur Tertiaire
-// (sans RH) ; le circuit Hôtellerie reste inchangé. Base factice en mémoire, écritures compare-and-set.
+// Circuit DPAE du Tertiaire : le Formateur Tertiaire soumet ses demandes au Planning Tertiaire, qui les
+// transmet à la RH ou les lui renvoie ; seule la RH (ou l'Admin) valide, ce qui crée le salarié dans Pégase.
+// Base factice en mémoire, écritures compare-and-set.
 const ENTITE = { id: 1, code: 'accecit' };
 const COMPTES = {
   1: { role_code: 'inspecteur', role_libelle: 'Formateur Tertiaire', prenom: 'Fanny', nom: 'Martin' },
@@ -39,7 +40,7 @@ function monter(t, demande) {
     etat.demande = { ...etat.demande, statut: nouveauStatut ?? statut, version: version + 1 };
     return 1;
   };
-  for (const nom of ['marquerTraitee', 'renvoyerAInspecteur', 'envoyerAuPlanning', 'classerSansSuite']) t.mock.method(demandeDpaeRepository, nom, ecrire());
+  for (const nom of ['marquerTraitee', 'renvoyerAInspecteur', 'envoyerAuPlanning', 'classerSansSuite', 'transmettreALaRh']) t.mock.method(demandeDpaeRepository, nom, ecrire());
   t.mock.method(demandeDpaeRepository, 'marquerEnAttente', ecrire('en_attente'));
   t.mock.method(demandeDpaeRepository, 'creerDemande', async (_trx, donnees) => {
     etat.cree = donnees;
@@ -57,7 +58,8 @@ function monter(t, demande) {
   return etat;
 }
 
-const DEMANDE_TERTIAIRE = { statut: 'envoyee', division: 'tertiaire', demandeur_id: 1 };
+const DEMANDE_TERTIAIRE = { statut: 'envoyee', division: 'tertiaire', demandeur_id: 1, date_envoi_rh: new Date() };
+const DEMANDE_TERTIAIRE_A_VALIDER = { statut: 'a_valider_planning', division: 'tertiaire', demandeur_id: 1 };
 const DEMANDE_HOTELLERIE = { statut: 'a_valider_planning', division: 'hotellerie', demandeur_id: 6 };
 const options = (roleCode, plus = {}) => ({ version: 1, adresseIp: '10.0.0.1', roleCode, ...plus });
 const destinataires = (etat) => etat.notifications.map((n) => n.utilisateurId).sort();
@@ -68,17 +70,17 @@ test('Entité d’une demande : Tertiaire seulement pour la division tertiaire, 
   for (const division of ['hotellerie', 'autre', null, undefined]) assert.equal(entiteDpae.entiteDeLaDemande({ division }), 'hotellerie', String(division));
 });
 
-test('Périmètre par rôle : Planning, RH et Inspecteur Hôtellerie -> Hôtellerie ; Planning Tertiaire et Formateur Tertiaire -> Tertiaire ; Admin -> aucune limite', () => {
+test('Périmètre par rôle : Planning et Inspecteur Hôtellerie -> Hôtellerie ; Planning Tertiaire et Formateur Tertiaire -> Tertiaire ; RH et Admin -> aucune limite', () => {
   assert.deepEqual(
     ['planning', 'rh', 'inspecteur_hotellerie', 'planning_tertiaire', 'inspecteur', 'admin'].map((role) => entiteDpae.entiteDuRole(role)),
-    ['hotellerie', 'hotellerie', 'hotellerie', 'tertiaire', 'tertiaire', null],
+    ['hotellerie', null, 'hotellerie', 'tertiaire', 'tertiaire', null],
   );
 });
 
 test('Refus d’entité : messages clairs en français, aucun refus dans son périmètre ni pour l’Admin', () => {
   assert.equal(entiteDpae.messageRefusEntite('planning_tertiaire', { division: 'hotellerie' }), "Cette demande concerne l'entité Hôtellerie : elle est traitée par le Planning Hôtellerie et la RH.");
-  assert.equal(entiteDpae.messageRefusEntite('planning', { division: 'tertiaire' }), "Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire.");
-  assert.equal(entiteDpae.messageRefusEntite('rh', { division: 'tertiaire' }), "Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire.");
+  assert.equal(entiteDpae.messageRefusEntite('planning', { division: 'tertiaire' }), "Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire et la RH.");
+  assert.equal(entiteDpae.messageRefusEntite('rh', { division: 'tertiaire' }), null);
   assert.equal(entiteDpae.messageRefusEntite('admin', { division: 'tertiaire' }), null);
   assert.equal(entiteDpae.messageRefusEntite('planning_tertiaire', { division: 'tertiaire' }), null);
 });
@@ -87,9 +89,12 @@ test('Droits du Planning : une seule définition, le Planning Tertiaire a les m�
   for (const cle of ['forcerStatut', 'blacklisterEmbauche', 'blacklister', 'gestionTransitions', 'gestionRendezvous', 'gestionPieces', 'dpaeCreation', 'dpaeConsultationToutes', 'dpaeClassementSansSuiteToutes', 'cloche']) {
     assert.equal(aPermission(ROLES.PLANNING_TERTIAIRE, cle), aPermission(ROLES.PLANNING, cle), cle);
   }
-  // Le Planning Tertiaire traite lui-même (valider/rejeter/mettre en attente) ; le Planning Hôtellerie jamais.
-  assert.equal(aPermission(ROLES.PLANNING_TERTIAIRE, 'dpaeTraitementRh'), true);
-  assert.equal(aPermission(ROLES.PLANNING, 'dpaeTraitementRh'), false);
+  // Aucun Planning ne valide, rejette ni met en attente : décision de la RH (et de l'Admin) seulement.
+  for (const cle of ['dpaeTraitementRh', 'dpaeRelancePegase', 'dpaeValidationPlanning']) {
+    assert.equal(aPermission(ROLES.PLANNING_TERTIAIRE, cle), aPermission(ROLES.PLANNING, cle), cle);
+  }
+  assert.equal(aPermission(ROLES.PLANNING_TERTIAIRE, 'dpaeTraitementRh'), false);
+  assert.equal(aPermission(ROLES.RH, 'dpaeTraitementRh'), true);
 });
 
 test('Formateur Tertiaire (code « inspecteur ») : DPAE pour créer et suivre SES demandes seulement, jamais celles des autres ni le traitement', () => {
@@ -104,19 +109,20 @@ test('Formateur Tertiaire (code « inspecteur ») : DPAE pour créer et suivre S
 });
 
 // --- Création -------------------------------------------------------------------------------------
-test('Demande créée par le Formateur Tertiaire : « À traiter » chez le Planning Tertiaire, ni RH ni Planning Hôtellerie notifiés', async (t) => {
+test('Demande créée par le Formateur Tertiaire : « À valider par le Planning » chez le Planning Tertiaire, ni RH ni Planning Hôtellerie notifiés', async (t) => {
   const etat = monter(t, {});
   await demandeDpaeService.creerEtEnvoyer(ENTITE, 1, { salarieNom: 'Martin', salariePrenom: 'Léa', division: 'tertiaire', sitesAffectationIds: [10] }, { roleCode: 'inspecteur' });
-  assert.equal(etat.cree.statut, 'envoyee');
+  assert.equal(etat.cree.statut, 'a_valider_planning');
   assert.deepEqual(destinataires(etat), [2, 3]);
   assert.equal(etat.notifications[0].type, 'demande_dpae_a_valider');
 });
 
-test('Demande créée par le Planning Tertiaire : « À traiter », notifie les AUTRES comptes du Planning Tertiaire', async (t) => {
+test('Demande créée par le Planning Tertiaire : « À traiter », envoyée à la RH qui est notifiée', async (t) => {
   const etat = monter(t, {});
   await demandeDpaeService.creerEtEnvoyer(ENTITE, 2, { salarieNom: 'Martin', salariePrenom: 'Léa', division: 'tertiaire', sitesAffectationIds: [10] }, { roleCode: 'planning_tertiaire' });
   assert.equal(etat.cree.statut, 'envoyee');
-  assert.deepEqual(destinataires(etat), [3]);
+  assert.deepEqual(destinataires(etat), [4]);
+  assert.equal(etat.notifications[0].type, 'demande_dpae_transmise');
 });
 
 test('Circuit Hôtellerie inchangé à la création : Inspecteur Hôtellerie -> « À valider par le Planning », Planning Hôtellerie notifié ; Planning -> RH', async (t) => {
@@ -131,42 +137,44 @@ test('Circuit Hôtellerie inchangé à la création : Inspecteur Hôtellerie -> 
   assert.deepEqual(destinataires(etat), [4]);
 });
 
-// --- Traitement par le Planning Tertiaire --------------------------------------------------------
-test('Le Planning Tertiaire valide jusqu’au bout, sans RH : statut « Validée », auteur et formateur tracés/notifiés', async (t) => {
+// --- Transmission par le Planning Tertiaire, décision de la RH ---------------------------------------
+test('Le Planning Tertiaire transmet à la RH : « À traiter », RH et formateur notifiés', async (t) => {
+  const etat = monter(t, DEMANDE_TERTIAIRE_A_VALIDER);
+  await demandeDpaeService.transmettreALaRh(ENTITE, 7, 2, options('planning_tertiaire'));
+  assert.equal(etat.demande.statut, 'envoyee');
+  assert.equal(etat.audits[0].action, 'demande_dpae_transmission_rh');
+  assert.deepEqual(destinataires(etat), [1, 4]);
+});
+
+test('La RH valide une demande Tertiaire : « Validée », salarié créé dans Pégase, formateur et Planning Tertiaire notifiés', async (t) => {
   const etat = monter(t, DEMANDE_TERTIAIRE);
-  await demandeDpaeService.valider(ENTITE, 7, 2, options('planning_tertiaire'));
+  await demandeDpaeService.valider(ENTITE, 7, 4, options('rh'));
   assert.equal(etat.demande.statut, 'validee');
   assert.equal(etat.audits[0].action, 'demande_dpae_validation');
-  assert.equal(etat.audits[0].utilisateurId, 2);
-  assert.deepEqual(destinataires(etat), [1, 3]);
-  assert.ok(etat.notifications.every((n) => !n.message.includes('RH') || n.message.includes('Planning Tertiaire')));
+  assert.equal(etat.audits[0].utilisateurId, 4);
+  assert.deepEqual(destinataires(etat), [1, 2, 3]);
   assert.deepEqual(etat.pegase, [7]);
 });
 
-test('Le Planning Tertiaire rejette, met en attente puis classe sans suite, chaque action tracée avec son auteur', async (t) => {
+test('La RH rejette ou met en attente une demande Tertiaire, chaque action tracée avec son auteur', async (t) => {
   let etat = monter(t, DEMANDE_TERTIAIRE);
-  await demandeDpaeService.rejeter(ENTITE, 7, 2, options('planning_tertiaire'));
+  await demandeDpaeService.rejeter(ENTITE, 7, 4, options('rh'));
   assert.equal(etat.demande.statut, 'rejetee');
   assert.equal(etat.audits[0].action, 'demande_dpae_rejet');
-  assert.deepEqual(destinataires(etat), [1, 3]);
+  assert.deepEqual(etat.pegase, []);
 
   t.mock.restoreAll();
   etat = monter(t, DEMANDE_TERTIAIRE);
-  await demandeDpaeService.mettreEnAttente(ENTITE, 7, 2, options('planning_tertiaire'));
+  await demandeDpaeService.mettreEnAttente(ENTITE, 7, 4, options('rh'));
   assert.equal(etat.demande.statut, 'en_attente');
   assert.equal(etat.audits[0].action, 'demande_dpae_mise_en_attente');
-
-  t.mock.restoreAll();
-  etat = monter(t, DEMANDE_TERTIAIRE);
-  await demandeDpaeService.classerSansSuite(ENTITE, 7, 2, options('planning_tertiaire'));
-  assert.equal(etat.demande.statut, 'classee_sans_suite');
-  assert.equal(etat.audits[0].action, 'demande_dpae_classement_sans_suite');
-  assert.equal(etat.audits[0].utilisateurId, 2);
 });
 
-test('Une demande Tertiaire ne passe jamais par la RH : transmission à la RH refusée', async (t) => {
-  monter(t, { ...DEMANDE_TERTIAIRE, statut: 'a_valider_planning' });
-  await assert.rejects(() => demandeDpaeService.transmettreALaRh(ENTITE, 7, 2, options('planning_tertiaire')), (e) => e instanceof demandeDpaeService.ErreurDemandeDejaTraitee && /ne passent pas par la RH/.test(e.message));
+test('Le Planning Tertiaire classe sans suite une demande Tertiaire, tracé avec son auteur', async (t) => {
+  const etat = monter(t, DEMANDE_TERTIAIRE);
+  await demandeDpaeService.classerSansSuite(ENTITE, 7, 2, options('planning_tertiaire'));
+  assert.equal(etat.demande.statut, 'classee_sans_suite');
+  assert.equal(etat.audits[0].utilisateurId, 2);
 });
 
 // --- Refus par entité ------------------------------------------------------------------------------
@@ -180,18 +188,16 @@ test('Périmètres : le Planning Tertiaire ne traite aucune demande Hôtellerie 
   }
 });
 
-test('Périmètres : la RH et le Planning Hôtellerie ne traitent aucune demande Tertiaire (403 et message clair)', async (t) => {
-  monter(t, DEMANDE_TERTIAIRE);
+test('Périmètres : le Planning Hôtellerie ne traite aucune demande Tertiaire (403 et message clair)', async (t) => {
+  monter(t, DEMANDE_TERTIAIRE_A_VALIDER);
   for (const [action, utilisateurId, roleCode] of [
-    [demandeDpaeService.valider, 4, 'rh'],
-    [demandeDpaeService.rejeter, 4, 'rh'],
-    [demandeDpaeService.mettreEnAttente, 4, 'rh'],
+    [demandeDpaeService.transmettreALaRh, 5, 'planning'],
     [demandeDpaeService.classerSansSuite, 5, 'planning'],
     [demandeDpaeService.renvoyerAInspecteur, 5, 'planning'],
   ]) {
     await assert.rejects(
       () => action(ENTITE, 7, utilisateurId, options(roleCode, { motif: 'x' })),
-      (e) => e instanceof demandeDpaeService.ErreurEntiteHorsPerimetre && e.message === "Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire.",
+      (e) => e instanceof demandeDpaeService.ErreurEntiteHorsPerimetre && e.message === "Cette demande concerne l'entité Tertiaire : elle est traitée par le Planning Tertiaire et la RH.",
       roleCode,
     );
   }
@@ -207,11 +213,11 @@ test('Périmètres : l’Admin traite les demandes des deux entités', async (t)
   assert.equal(etatHotel.demande.statut, 'validee');
 });
 
-test('Visibilité par entité : un rôle voit les demandes de son entité, l’Admin toutes', () => {
+test('Visibilité par entité : un rôle voit les demandes de son entité, la RH et l’Admin toutes', () => {
   const hotel = { statut: 'envoyee', division: 'hotellerie', date_envoi_rh: new Date() };
   const tertiaire = { statut: 'envoyee', division: 'tertiaire', date_envoi_rh: new Date() };
   assert.equal(demandeDpaeService.peutVoirDemande('rh', hotel), true);
-  assert.equal(demandeDpaeService.peutVoirDemande('rh', tertiaire), false);
+  assert.equal(demandeDpaeService.peutVoirDemande('rh', tertiaire), true);
   assert.equal(demandeDpaeService.peutVoirDemande('planning_tertiaire', hotel), false);
   assert.equal(demandeDpaeService.peutVoirDemande('planning_tertiaire', tertiaire), true);
   assert.equal(demandeDpaeService.peutVoirDemande('admin', tertiaire) && demandeDpaeService.peutVoirDemande('admin', hotel), true);
@@ -219,19 +225,19 @@ test('Visibilité par entité : un rôle voit les demandes de son entité, l’A
 
 // --- Renvoi au formateur ------------------------------------------------------------------------
 test('Renvoi sans motif : refusé avec « Le motif du renvoi est obligatoire. », rien n’est modifié', async (t) => {
-  const etat = monter(t, DEMANDE_TERTIAIRE);
+  const etat = monter(t, DEMANDE_TERTIAIRE_A_VALIDER);
   for (const motif of [undefined, '', '   ']) {
     await assert.rejects(
       () => demandeDpaeService.renvoyerAInspecteur(ENTITE, 7, 2, options('planning_tertiaire', { motif })),
       (e) => e instanceof demandeDpaeService.ErreurMotifRenvoiObligatoire && e.message === 'Le motif du renvoi est obligatoire.',
     );
   }
-  assert.equal(etat.demande.statut, 'envoyee');
+  assert.equal(etat.demande.statut, 'a_valider_planning');
   assert.deepEqual(etat.audits, []);
 });
 
 test('Renvoi au Formateur Tertiaire avec motif : « Renvoyée au formateur », motif en note et dans l’audit, formateur notifié', async (t) => {
-  const etat = monter(t, DEMANDE_TERTIAIRE);
+  const etat = monter(t, DEMANDE_TERTIAIRE_A_VALIDER);
   await demandeDpaeService.renvoyerAInspecteur(ENTITE, 7, 2, options('planning_tertiaire', { motif: '  Site manquant.  ' }));
   assert.equal(etat.demande.statut, 'renvoyee_inspecteur');
   assert.deepEqual(etat.notes, [{ demandeId: 7, auteurId: 2, contenu: 'Motif du renvoi : Site manquant.' }]);
@@ -242,25 +248,31 @@ test('Renvoi au Formateur Tertiaire avec motif : « Renvoyée au formateur », m
   assert.match(etat.notifications[0].message, /renvoyée au formateur par Paul DURAND \(Planning Tertiaire\)/);
 });
 
-test('Correction puis renvoi au Planning Tertiaire : le formateur renvoie, la demande repasse « À traiter » chez le Planning Tertiaire (pas de RH)', async (t) => {
-  const etat = monter(t, { ...DEMANDE_TERTIAIRE, statut: 'renvoyee_inspecteur' });
+test('Correction puis renvoi au Planning Tertiaire : la demande repasse « À valider par le Planning » (pas de RH)', async (t) => {
+  const etat = monter(t, { ...DEMANDE_TERTIAIRE_A_VALIDER, statut: 'renvoyee_inspecteur' });
   await demandeDpaeService.envoyerAuPlanning(ENTITE, 7, 1, options('inspecteur'));
-  assert.equal(etat.demande.statut, 'envoyee');
+  assert.equal(etat.demande.statut, 'a_valider_planning');
   assert.equal(etat.audits[0].action, 'demande_dpae_envoi_planning');
   assert.deepEqual(destinataires(etat), [2, 3]);
 });
 
 test('Le Formateur Tertiaire ne renvoie que SA demande au Planning ; celle d’un autre auteur est refusée', async (t) => {
-  monter(t, { ...DEMANDE_TERTIAIRE, statut: 'renvoyee_inspecteur', demandeur_id: 99 });
+  monter(t, { ...DEMANDE_TERTIAIRE_A_VALIDER, statut: 'renvoyee_inspecteur', demandeur_id: 99 });
   await assert.rejects(() => demandeDpaeService.envoyerAuPlanning(ENTITE, 7, 1, options('inspecteur')), demandeDpaeService.ErreurEnvoiPlanningInterdit);
 });
 
-test('Pas de bouton « Renvoyer » possible sur une demande créée par le Planning Tertiaire : refusé par le serveur', async (t) => {
-  const etat = monter(t, { ...DEMANDE_TERTIAIRE, demandeur_id: 3 });
+test('Renvoi au formateur d’une demande créée par le Planning Tertiaire : refusé par le serveur', async (t) => {
+  const etat = monter(t, { ...DEMANDE_TERTIAIRE_A_VALIDER, demandeur_id: 3 });
   await assert.rejects(
     () => demandeDpaeService.renvoyerAInspecteur(ENTITE, 7, 2, options('planning_tertiaire', { motif: 'Corriger' })),
     (e) => e instanceof demandeDpaeService.ErreurDemandeDejaTraitee && /créée par le Planning Tertiaire/.test(e.message),
   );
+  assert.equal(etat.demande.statut, 'a_valider_planning');
+});
+
+test('Le Planning Tertiaire ne renvoie plus une demande déjà envoyée à la RH', async (t) => {
+  const etat = monter(t, DEMANDE_TERTIAIRE);
+  await assert.rejects(() => demandeDpaeService.renvoyerAInspecteur(ENTITE, 7, 2, options('planning_tertiaire', { motif: 'x' })), demandeDpaeService.ErreurDemandeDejaTraitee);
   assert.equal(etat.demande.statut, 'envoyee');
 });
 
@@ -285,26 +297,8 @@ test('Circuit Hôtellerie inchangé : après correction, l’Inspecteur Hôtelle
   assert.deepEqual(destinataires(etat), [5]);
 });
 
-test('Réactivation d’une demande Tertiaire classée : elle repart « À traiter » chez le Planning Tertiaire', () => {
-  assert.equal(statutsDpae.statutRetourReactivation({ classee_par_role: 'planning_tertiaire' }), 'envoyee');
-  assert.equal(statutsDpae.statutRetourReactivation({ classee_par_role: 'inspecteur' }), 'envoyee');
+test('Réactivation d’une demande Tertiaire classée : chez le Planning Tertiaire s’il l’avait classée, chez le formateur sinon', () => {
+  assert.equal(statutsDpae.statutRetourReactivation({ classee_par_role: 'planning_tertiaire' }), 'a_valider_planning');
+  assert.equal(statutsDpae.statutRetourReactivation({ classee_par_role: 'inspecteur' }), 'renvoyee_inspecteur');
   assert.equal(statutsDpae.statutRetourReactivation({ classee_par_role: 'planning' }), 'a_valider_planning');
-});
-
-test('Le Planning Tertiaire crée une DPAE puis la valide lui-même (sans RH), chaque action tracée avec son auteur', async (t) => {
-  const etat = monter(t, {});
-  const demandeId = await demandeDpaeService.creerEtEnvoyer(ENTITE, 2, { salarieNom: 'Martin', salariePrenom: 'Léa', division: 'tertiaire', poste: 'nettoyage', sitesAffectationIds: [10] }, { roleCode: 'planning_tertiaire' });
-  assert.equal(demandeId, 7);
-  assert.equal(etat.cree.statut, 'envoyee');
-  assert.equal(etat.cree.demandeurId, 2);
-
-  // La demande créée est « À traiter » chez le Planning Tertiaire : il la traite jusqu'au bout.
-  etat.demande = { ...etat.demande, statut: etat.cree.statut, division: 'tertiaire', demandeur_id: 2 };
-  etat.audits.length = 0;
-  etat.notifications.length = 0;
-  await demandeDpaeService.valider(ENTITE, demandeId, 2, options('planning_tertiaire'));
-  assert.equal(etat.demande.statut, 'validee');
-  assert.deepEqual(etat.audits.map((e) => [e.action, e.utilisateurId]), [['demande_dpae_validation', 2]]);
-  // Autre compte du Planning Tertiaire notifié, ni la RH ni le Planning Hôtellerie.
-  assert.deepEqual(destinataires(etat), [3]);
 });

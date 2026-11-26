@@ -204,7 +204,7 @@ export default function TableauDeBordDpae() {
   const [siteId, setSiteId] = useParametreURL('site', '');
   const [typeContrat, setTypeContrat] = useParametreURL('contrat', '');
   const [statut, setStatut] = useParametreURL('statut', '');
-  // Entité (Hôtellerie / Tertiaire) : filtre proposé aux rôles qui voient les deux (Admin) ; les autres sont
+  // Entité (Hôtellerie / Tertiaire) : filtre proposé aux rôles qui voient les deux (Admin, RH) ; les autres sont
   // limités à la leur par le serveur.
   const [entite, setEntite] = useParametreURL('entite', '');
   const { utilisateur } = useSession();

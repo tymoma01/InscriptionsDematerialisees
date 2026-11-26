@@ -112,7 +112,7 @@ async function verifierSitesValides(trx, entite, sitesAffectationIds, secteur = 
 }
 
 // Crée directement la demande (pas de brouillon intermédiaire, voir migration 066). Une demande
-// d'un rôle « soumis au Planning » (Inspecteur Hôtellerie) démarre « À valider par le Planning », sans
+// d'un rôle « soumis au Planning » (Inspecteur Hôtellerie, Formateur Tertiaire) démarre « À valider par le Planning », sans
 // date d'envoi à la RH, et le Planning en est notifié ; toute autre démarre « À traiter », envoyée à la RH
 // à l'instant, et la RH en est notifiée.
 //
@@ -125,7 +125,6 @@ async function creerEtEnvoyer(entite, demandeurId, donnees, { roleCode } = {}) {
   const bd = await db.obtenirKnex();
   const { sitesAffectationIds = [], ...champsDemande } = donnees;
   const soumiseAuPlanning = aPermission(roleCode, 'dpaeCreationSoumiseAuPlanning');
-  // Demande du Tertiaire : elle arrive directement chez le Planning Tertiaire (« À traiter »), sans RH.
   const tertiaire = entiteDpae.entiteDeLaDivision(champsDemande.division) === ENTITES.TERTIAIRE;
   const statut = soumiseAuPlanning ? statutsDpae.STATUT_A_VALIDER_PLANNING : statutsDpae.STATUT_INITIAL;
   return bd.transaction(async (trx) => {
@@ -148,9 +147,9 @@ async function creerEtEnvoyer(entite, demandeurId, donnees, { roleCode } = {}) {
     };
     await notificationsDpae.notifierAction(trx, entite, demandeCreee, {
       auteurId: demandeurId,
-      type: soumiseAuPlanning || tertiaire ? 'demande_dpae_a_valider' : 'demande_dpae_transmise',
+      type: soumiseAuPlanning ? 'demande_dpae_a_valider' : 'demande_dpae_transmise',
       action: 'demande créée',
-      parties: [soumiseAuPlanning || tertiaire ? notificationsDpae.PARTIE_PLANNING : notificationsDpae.PARTIE_RH],
+      parties: [soumiseAuPlanning ? notificationsDpae.PARTIE_PLANNING : notificationsDpae.PARTIE_RH],
       rhConcernee: !soumiseAuPlanning,
     });
     return demandeId;
@@ -440,11 +439,6 @@ async function transmettreALaRh(entite, demandeId, utilisateurId, { version, adr
     roleCode,
     utilisateurId,
     adresseIp,
-    verifierDroit: (demande) => {
-      if (entiteDpae.entiteDeLaDemande(demande) === ENTITES.TERTIAIRE) {
-        throw new ErreurDemandeDejaTraitee('Les demandes du Tertiaire ne passent pas par la RH : le Planning Tertiaire les traite.');
-      }
-    },
     ecrire: (trx, demande, transition) =>
       demandeDpaeRepository.transmettreALaRh(trx, demandeId, { statutDepart: demande.statut, version: demande.version, statut: transition.vers }),
     tracer: { action: 'demande_dpae_transmission_rh', donnees: {} },
@@ -452,11 +446,10 @@ async function transmettreALaRh(entite, demandeId, utilisateurId, { version, adr
   });
 }
 
-// Renvoi à l'inspecteur auteur. Circuit Hôtellerie : « À valider par le Planning » -> « Renvoyée à l'inspecteur »,
-// aucun motif saisi (la raison se consigne dans les notes). Circuit Tertiaire : le Planning Tertiaire (ou
-// l'Admin) renvoie au Formateur Tertiaire, depuis « À traiter » ou « En attente », avec un motif OBLIGATOIRE,
-// enregistré comme note de la demande et tracé dans l'audit ; réservé aux demandes créées par le Formateur
-// Tertiaire (jamais celles du Planning Tertiaire). L'auteur est notifié.
+// Renvoi à l'auteur : « À valider par le Planning » -> « Renvoyée à l'inspecteur ». Hôtellerie : aucun motif
+// saisi (la raison se consigne dans les notes). Tertiaire : le Planning Tertiaire (ou l'Admin) renvoie au
+// Formateur Tertiaire avec un motif OBLIGATOIRE, enregistré comme note de la demande et tracé dans l'audit ;
+// réservé aux demandes créées par le Formateur Tertiaire. L'auteur est notifié.
 async function renvoyerAInspecteur(entite, demandeId, utilisateurId, { version, adresseIp, roleCode, motif } = {}) {
   const motifNettoye = typeof motif === 'string' ? motif.trim() : '';
   return appliquerTransition(entite, demandeId, {
@@ -466,11 +459,7 @@ async function renvoyerAInspecteur(entite, demandeId, utilisateurId, { version, 
     utilisateurId,
     adresseIp,
     verifierDroit: (demande) => {
-      const tertiaire = entiteDpae.entiteDeLaDemande(demande) === ENTITES.TERTIAIRE;
-      if (!tertiaire && demande.statut !== statutsDpae.STATUT_A_VALIDER_PLANNING) {
-        throw new ErreurDemandeDejaTraitee(`Demande DPAE "${demandeId}" : action « renvoyer » impossible depuis le statut « ${demande.statut} ».`);
-      }
-      if (tertiaire && !motifNettoye) throw new ErreurMotifRenvoiObligatoire();
+      if (entiteDpae.entiteDeLaDemande(demande) === ENTITES.TERTIAIRE && !motifNettoye) throw new ErreurMotifRenvoiObligatoire();
     },
     ecrire: async (trx, demande, transition) => {
       if (entiteDpae.entiteDeLaDemande(demande) === ENTITES.TERTIAIRE) {
@@ -566,8 +555,6 @@ async function envoyerAuPlanning(entite, demandeId, utilisateurId, { version, ad
     verifierDroit: (demande) => {
       if (!module.exports.peutEnvoyerAuPlanning({ roleCode, utilisateurId, demande })) throw new ErreurEnvoiPlanningInterdit();
     },
-    // Tertiaire : la demande corrigée revient chez le Planning Tertiaire (« À traiter »).
-    statutArrivee: (demande) => (entiteDpae.entiteDeLaDemande(demande) === ENTITES.TERTIAIRE ? statutsDpae.STATUT_ENVOYEE : statutsDpae.STATUT_A_VALIDER_PLANNING),
     ecrire: (trx, demande, transition) =>
       demandeDpaeRepository.envoyerAuPlanning(trx, demandeId, { statutDepart: demande.statut, version: demande.version, statut: transition.vers }),
     tracer: { action: 'demande_dpae_envoi_planning', donnees: {} },

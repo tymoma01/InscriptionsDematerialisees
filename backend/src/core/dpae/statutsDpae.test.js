@@ -22,7 +22,7 @@ test('statuts à traiter par la RH : À traiter et En attente seulement ; statut
   assert.deepEqual([...statutsDpae.STATUTS_AVANT_RH], ['a_valider_planning', 'renvoyee_inspecteur']);
 });
 
-test('table des transitions : exactement les vingt-quatre transitions autorisées', () => {
+test('table des transitions : exactement les vingt et une transitions autorisées', () => {
   const transitions = statutsDpae.TRANSITIONS.map(({ action, de, vers }) => `${action}:${de}->${vers}`).sort();
   assert.deepEqual(transitions, [
     'classer_sans_suite:a_valider_planning->classee_sans_suite',
@@ -30,7 +30,6 @@ test('table des transitions : exactement les vingt-quatre transitions autorisée
     'classer_sans_suite:envoyee->classee_sans_suite',
     'classer_sans_suite:renvoyee_inspecteur->classee_sans_suite',
     'envoyer_au_planning:renvoyee_inspecteur->a_valider_planning',
-    'envoyer_au_planning:renvoyee_inspecteur->envoyee',
     'mettre_en_attente:envoyee->en_attente',
     'modifier:a_valider_planning->a_valider_planning',
     'modifier:en_attente->en_attente',
@@ -43,8 +42,6 @@ test('table des transitions : exactement les vingt-quatre transitions autorisée
     'rejeter:en_attente->rejetee',
     'rejeter:envoyee->rejetee',
     'renvoyer_inspecteur:a_valider_planning->renvoyee_inspecteur',
-    'renvoyer_inspecteur:en_attente->renvoyee_inspecteur',
-    'renvoyer_inspecteur:envoyee->renvoyee_inspecteur',
     'retransmettre_rh:en_attente->envoyee',
     'transmettre_rh:a_valider_planning->envoyee',
     'valider:en_attente->validee',

@@ -55,7 +55,7 @@ export default function TraitementDpae() {
   // Téléchargement PDF : cases à cocher et action groupée (ZIP), voir
   // core/dpae/TelechargementPdfDpae.jsx. « Tout cocher » ne porte que sur le filtre affiché.
   const peutTelechargerPdf = usePeutTelechargerPdfDpae();
-  // « + Nouvelle demande » : les rôles qui traitent cette file et peuvent aussi créer (Planning Tertiaire).
+  // « + Nouvelle demande » : les rôles qui traitent cette file et peuvent aussi créer (Admin).
   const { utilisateur } = useSession();
   const peutCreer = peut(utilisateur, 'dpaeCreation');
 

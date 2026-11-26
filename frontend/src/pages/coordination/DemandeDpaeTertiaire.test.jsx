@@ -33,7 +33,9 @@ const CONFIGURATION = {
 };
 
 function afficher(roleCode, entiteImposee) {
-  useSession.mockReturnValue({ utilisateur: { roleCode, permissions: ['dpaeCreation'] }, chargement: false });
+  // Le Formateur Tertiaire soumet ses demandes au Planning Tertiaire ; le Planning Tertiaire les envoie à la RH.
+  const permissions = roleCode === 'inspecteur' ? ['dpaeCreation', 'dpaeCreationSoumiseAuPlanning'] : ['dpaeCreation'];
+  useSession.mockReturnValue({ utilisateur: { roleCode, permissions }, chargement: false });
   obtenirConfigurationDpae.mockResolvedValue({ ...CONFIGURATION, entiteImposee });
   render(
     <MemoryRouter>
@@ -189,7 +191,7 @@ describe('Formulaire de demande DPAE : entité du rôle', () => {
     expect(screen.queryByText('Entité de la demande')).toBeNull();
     expect(screen.queryByText(/A déjà travaillé chez nous/)).toBeNull();
     expect(screen.queryByText(/J’ai vérifié le besoin|J.ai vérifié le besoin/)).toBeNull();
-    expect(screen.getByRole('button', { name: /Envoyer au Planning Tertiaire/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: roleCode === 'inspecteur' ? /Envoyer au Planning Tertiaire/ : /Envoyer à la RH/ })).toBeTruthy();
   });
 
   it('champs du Tertiaire dans l’ordre : embauche, fin, contrat, motif ; motif d’absence seulement pour un remplacement', async () => {

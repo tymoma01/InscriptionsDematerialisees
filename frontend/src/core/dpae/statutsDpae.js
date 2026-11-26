@@ -53,9 +53,6 @@ export const TRANSITIONS_DPAE = [
   // Passage par le Planning.
   { action: ACTION_TRANSMETTRE_RH, de: 'a_valider_planning', vers: 'envoyee' },
   { action: ACTION_RENVOYER_INSPECTEUR, de: 'a_valider_planning', vers: 'renvoyee_inspecteur' },
-  // Tertiaire : le Planning Tertiaire renvoie au formateur depuis « À traiter » ou « En attente ».
-  { action: ACTION_RENVOYER_INSPECTEUR, de: 'envoyee', vers: 'renvoyee_inspecteur' },
-  { action: ACTION_RENVOYER_INSPECTEUR, de: 'en_attente', vers: 'renvoyee_inspecteur' },
   // Classement sans suite : depuis tout statut non décidé par la RH, jamais depuis un statut final.
   { action: ACTION_CLASSER_SANS_SUITE, de: 'a_valider_planning', vers: 'classee_sans_suite' },
   { action: ACTION_CLASSER_SANS_SUITE, de: 'renvoyee_inspecteur', vers: 'classee_sans_suite' },
@@ -71,8 +68,6 @@ export const TRANSITIONS_DPAE = [
   { action: ACTION_RETRANSMETTRE_RH, de: 'en_attente', vers: 'envoyee' },
   // Renvoi de l'inspecteur au Planning, après correction : action explicite.
   { action: ACTION_ENVOYER_AU_PLANNING, de: 'renvoyee_inspecteur', vers: 'a_valider_planning' },
-  // Tertiaire : la demande corrigée revient directement au Planning Tertiaire (« À traiter »).
-  { action: ACTION_ENVOYER_AU_PLANNING, de: 'renvoyee_inspecteur', vers: 'envoyee' },
   // Modification par le demandeur : le statut ne change JAMAIS.
   { action: ACTION_MODIFIER, de: 'a_valider_planning', vers: 'a_valider_planning' },
   { action: ACTION_MODIFIER, de: 'renvoyee_inspecteur', vers: 'renvoyee_inspecteur' },

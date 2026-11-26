@@ -34,12 +34,12 @@ test('forçage de statut : Admin, Planning (Hôtellerie et Tertiaire) et RH uniq
   assert.deepEqual([...PERMISSIONS.forcerStatut].sort(), [ROLES.ADMIN, ROLES.PLANNING, ROLES.PLANNING_TERTIAIRE, ROLES.RH].sort());
 });
 
-test('Planning Tertiaire a les mêmes permissions que Planning Hôtellerie, en plus du traitement des DPAE du Tertiaire', () => {
+test('Planning Tertiaire a les mêmes permissions que Planning Hôtellerie, sans jamais traiter (valider) une DPAE', () => {
   const planning = new Set(permissionsDuRole(ROLES.PLANNING));
   const tertiaire = new Set(permissionsDuRole(ROLES.PLANNING_TERTIAIRE));
   // Seule différence en moins : « Suivi des formations » (aucun dossier Tertiaire ne passe en formation).
   assert.deepEqual([...planning].filter((cle) => !tertiaire.has(cle)), ['suiviFormation']);
-  assert.deepEqual([...tertiaire].filter((cle) => !planning.has(cle)).sort(), ['dpaeRelancePegase', 'dpaeTraitementRh', 'gestionSitesTertiaire']);
+  assert.deepEqual([...tertiaire].filter((cle) => !planning.has(cle)).sort(), ['gestionSitesTertiaire']);
 });
 
 test('Accueil/Coordination n’a aucun accès DPAE', () => {
