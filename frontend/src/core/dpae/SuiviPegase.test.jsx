@@ -10,7 +10,7 @@ const PLANNING = { permissions: [] };
 
 const SUIVI = {
   statut: 'cree',
-  pegasePersonnelId: '5000',
+  pegaseMatricule: '08502',
   message: null,
   avertissements: ['N° de sécurité sociale absent : à saisir dans Pégase.'],
   piecesEnvoyees: ['rib', 'carte_vitale'],
@@ -30,28 +30,28 @@ describe('SuiviPegase', () => {
   it('affiche le salarié créé, ses pièces et ce qui reste à compléter', () => {
     render(<SuiviPegase pegase={SUIVI} demandeId={1} utilisateur={RH} onRecharger={() => {}} />);
     expect(screen.getByText('Salarié créé dans Pégase')).toBeTruthy();
-    expect(screen.getByText('Identifiant Pégase : 5000')).toBeTruthy();
+    expect(screen.getByText('Matricule Pégase : 08502')).toBeTruthy();
     expect(screen.getByText('Pièces justificatives envoyées : 2')).toBeTruthy();
     expect(screen.getByText('N° de sécurité sociale absent : à saisir dans Pégase.')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('affiche l’id retrouvé d’un salarié déjà employé, et propose de relancer une recherche échouée', () => {
-    const retrouve = { ...SUIVI, recherche: true, statut: 'retrouve', pegasePersonnelId: '4963', avertissements: [], piecesEnvoyees: [], message: 'Salarié retrouvé.' };
+    const retrouve = { ...SUIVI, recherche: true, statut: 'retrouve', pegaseMatricule: '07311', avertissements: [], piecesEnvoyees: [], message: 'Salarié retrouvé.' };
     render(<SuiviPegase pegase={retrouve} demandeId={1} utilisateur={RH} onRecharger={() => {}} />);
     expect(screen.getByText('Salarié retrouvé dans Pégase')).toBeTruthy();
-    expect(screen.getByText('Identifiant Pégase : 4963')).toBeTruthy();
+    expect(screen.getByText('Matricule Pégase : 07311')).toBeTruthy();
     expect(screen.queryByText(/Pièces justificatives envoyées/)).toBeNull();
     cleanup();
 
-    const echec = { ...retrouve, statut: 'erreur', pegasePersonnelId: null, message: 'Aucun salarié à ce nom.', relancePossible: true };
+    const echec = { ...retrouve, statut: 'erreur', pegaseMatricule: null, message: 'Aucun salarié à ce nom.', relancePossible: true };
     render(<SuiviPegase pegase={echec} demandeId={1} utilisateur={RH} onRecharger={() => {}} />);
     expect(screen.getByText('Échec de la recherche dans Pégase')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Relancer la recherche dans Pégase' })).toBeTruthy();
   });
 
   it('propose la relance d’un échec à la RH seulement', async () => {
-    const echec = { ...SUIVI, statut: 'erreur', pegasePersonnelId: null, message: 'Token Pégase refusé (419).', relancePossible: true };
+    const echec = { ...SUIVI, statut: 'erreur', pegaseMatricule: null, message: 'Token Pégase refusé (419).', relancePossible: true };
     const onRecharger = vi.fn(async () => {});
 
     render(<SuiviPegase pegase={echec} demandeId={42} utilisateur={PLANNING} onRecharger={onRecharger} />);

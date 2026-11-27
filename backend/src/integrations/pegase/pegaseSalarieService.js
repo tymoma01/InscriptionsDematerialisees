@@ -76,6 +76,34 @@ function choisirBaseSalarieExistant(entite, demande, typePoste) {
   return { code: demande.division, ...base };
 }
 
+const matriculeDe = (salarie) => (salarie.code ? String(salarie.code) : null);
+
+// Le matricule n'est qu'affiché : son absence ne doit pas faire échouer la création ni l'envoi des pièces.
+async function lireMatriculeSansEchec(session, personnelId) {
+  try {
+    return await pegaseClient.lireMatricule(session, personnelId);
+  } catch (erreur) {
+    console.warn(`Pégase : matricule du salarié ${personnelId} illisible.`, erreur);
+    return null;
+  }
+}
+
+// Suivi enregistré sans matricule (salarié rattaché avant que l'application ne le lise) : lu une fois
+// dans Pégase puis mémorisé, pour que la fiche affiche le numéro que la RH connaît.
+async function completerMatricule(bd, entite, demandeId, suivi) {
+  if (!suivi?.pegase_personnel_id || suivi.pegase_matricule) return suivi?.pegase_matricule ?? null;
+  const base = entite.pegase_config?.bases?.[suivi.base];
+  if (!base?.secret) return null;
+  try {
+    const matricule = await pegaseClient.lireMatricule(await pegaseClient.ouvrirSession(base), suivi.pegase_personnel_id);
+    if (matricule) await pegaseSalarieRepository.enregistrerMatricule(bd, demandeId, matricule);
+    return matricule;
+  } catch (erreur) {
+    console.warn(`Pégase : matricule du salarié ${suivi.pegase_personnel_id} illisible.`, erreur);
+    return null;
+  }
+}
+
 async function dechiffrerNir(bd, entite, dossierId) {
   const { nirChiffre, nirIv } = (await dossierRepository.trouverNirChiffreParDossierId(bd, entite.id, dossierId)) ?? {};
   if (!nirChiffre || !nirIv) return '';
@@ -126,6 +154,7 @@ async function traiter(bd, entite, demande) {
   const session = await pegaseClient.ouvrirSession(base);
 
   let personnelId = suivi?.statut === STATUT_CREE ? suivi.pegase_personnel_id : null;
+  let matricule = suivi?.statut === STATUT_CREE ? suivi.pegase_matricule : null;
   let avertissements = suivi?.avertissements ?? [];
 
   if (!personnelId) {
@@ -140,6 +169,7 @@ async function traiter(bd, entite, demande) {
         statut: STATUT_DOUBLON,
         base: base.code,
         pegasePersonnelId: String(doublon.salarie.id),
+        pegaseMatricule: matriculeDe(doublon.salarie),
         message: `Salarié déjà présent dans Pégase (${doublon.motif}) : aucune fiche créée, pièces non envoyées.`,
       });
       return;
@@ -158,12 +188,14 @@ async function traiter(bd, entite, demande) {
     // Enregistré avant l'envoi des pièces : si la suite échoue, une relance ne recrée pas le salarié.
     await pegaseSalarieRepository.enregistrerSuivi(bd, demande.id, { statut: STATUT_CREE, base: base.code, pegasePersonnelId: personnelId, avertissements });
   }
+  matricule ??= await lireMatriculeSansEchec(session, personnelId);
 
   const pieces = await envoyerPieces(bd, entite, session, { base, personnelId, dossierId: dossier.id, dejaEnvoyees: suivi?.pieces_envoyees ?? [] });
   await pegaseSalarieRepository.enregistrerSuivi(bd, demande.id, {
     statut: STATUT_CREE,
     base: base.code,
     pegasePersonnelId: personnelId,
+    pegaseMatricule: matricule,
     avertissements,
     message: pieces.piecesEnErreur.length > 0 ? 'Certaines pièces justificatives n’ont pas pu être envoyées : relancer l’envoi.' : null,
     ...pieces,
@@ -197,6 +229,7 @@ async function retrouverSalarie(bd, entite, demande) {
       statut: STATUT_RETROUVE,
       base: base.code,
       pegasePersonnelId: String(resultat.salarie.id),
+      pegaseMatricule: matriculeDe(resultat.salarie),
       message: `Salarié retrouvé dans la base Pégase ${libelleBase} (${resultat.motif}).`,
     });
     return;
@@ -230,6 +263,7 @@ async function creerSalarieDepuisDemande(entite, demandeId) {
         statut: suivi?.statut === STATUT_CREE ? STATUT_CREE : STATUT_ERREUR,
         base: suivi?.base ?? null,
         pegasePersonnelId: suivi?.pegase_personnel_id ?? null,
+        pegaseMatricule: suivi?.pegase_matricule ?? null,
         avertissements: suivi?.avertissements ?? [],
         piecesEnvoyees: suivi?.pieces_envoyees ?? [],
         piecesEnErreur: suivi?.pieces_en_erreur ?? [],
@@ -252,17 +286,19 @@ function relancePossible(suivi) {
 
 // État de l'envoi affiché sur la fiche d'une demande validée ; null avant la validation.
 // `recherche` : salarié déjà employé, dont seul l'id est recherché.
-// Jamais de donnée personnelle : statut, id Pégase, messages et codes de types de pièces.
+// Jamais de donnée personnelle : statut, matricule Pégase, messages et codes de types de pièces.
+// L'id technique n'est pas renvoyé : la RH ne le voit nulle part dans Pégase.
 async function suiviPourDemande(entite, demande) {
   if (!entite.pegase_actif || demande.statut !== statutsDpae.STATUT_VALIDEE) return null;
   const bd = await db.obtenirKnex();
   const suivi = await pegaseSalarieRepository.trouverSuivi(bd, demande.id);
   const enCours = demandesEnCours.has(demande.id);
+  const pegaseMatricule = enCours ? (suivi?.pegase_matricule ?? null) : await completerMatricule(bd, entite, demande.id, suivi);
   return {
     recherche: !estCreation(demande),
     statut: suivi?.statut ?? null,
     base: suivi?.base ?? null,
-    pegasePersonnelId: suivi?.pegase_personnel_id ?? null,
+    pegaseMatricule,
     message: suivi?.message ?? null,
     avertissements: suivi?.avertissements ?? [],
     piecesEnvoyees: suivi?.pieces_envoyees ?? [],

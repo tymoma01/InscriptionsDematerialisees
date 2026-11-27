@@ -47,9 +47,12 @@ function estScenarioPanne(identite) {
 }
 
 // La base Tertiaire se reconnaît à son jeton configuré (« pegase-token-tertiaire »).
-const salariesDeLaBase = (secret) => (String(secret).includes('tertiaire') ? SALARIES_TERTIAIRE : SALARIES_HOTELLERIE).map((salarie) => ({ ...salarie }));
+const salariesDeLaBase = (secret) =>
+  (String(secret).includes('tertiaire') ? SALARIES_TERTIAIRE : SALARIES_HOTELLERIE).map((salarie) => ({ ...salarie, code: matriculeSimule(salarie.id) }));
 
 let compteurCreations = 0;
 const idCreationSimulee = () => String(PREFIXE_ID_CREATION + ++compteurCreations);
+// Pégase numérote ses matricules à part de ses id : un matricule fictif distinct de l'id le rappelle.
+const matriculeSimule = (personnelId) => `M${personnelId}`;
 
-module.exports = { simulationActive, estScenarioPanne, salariesDeLaBase, idCreationSimulee };
+module.exports = { simulationActive, estScenarioPanne, salariesDeLaBase, idCreationSimulee, matriculeSimule };

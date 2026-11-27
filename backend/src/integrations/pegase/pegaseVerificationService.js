@@ -234,6 +234,7 @@ async function preparerValidation(entite, demandeId, { version, choix, utilisate
         statut: 'retrouve',
         base: verification.base,
         pegasePersonnelId: choisie.id,
+        pegaseMatricule: choisie.matricule ?? null,
         message: `Fiche Pégase existante utilisée (base ${libelleBase(verification.base)}) : aucune création.`,
       });
       await pegaseVerificationRepository.enregistrerChoix(trx, verification.id, { choix: CHOIX_UTILISER, pegasePersonnelId: choisie.id });

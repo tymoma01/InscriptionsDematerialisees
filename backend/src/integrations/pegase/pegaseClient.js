@@ -68,7 +68,8 @@ async function ouvrirSession(base, contexte) {
   return { url, sessionId: corps.session.id };
 }
 
-async function appeler(session, methode, ressource, { parametres, corps } = {}) {
+// `cle` : clé de la réponse quand elle diffère de la ressource (GET personnel/{id} répond sous « personnel »).
+async function appeler(session, methode, ressource, { parametres, corps, cle = ressource } = {}) {
   const requete = parametres ? `?${new URLSearchParams(parametres)}` : '';
   const reponse = await fetch(`${session.url}/${ressource}${requete}`, {
     method: methode,
@@ -79,7 +80,7 @@ async function appeler(session, methode, ressource, { parametres, corps } = {}) 
   // 404 = aucun résultat pour une lecture (Pégase ne renvoie pas de liste vide, doc §2.1.3).
   if (methode === 'GET' && reponse.status === 404) return null;
   if (!reponse.ok) throw new ErreurPegase(await messageErreur(reponse, ressource));
-  return (await reponse.json())?.[ressource] ?? null;
+  return (await reponse.json())?.[cle] ?? null;
 }
 
 // Tous les salariés, cachés compris (salariés sortis) : un ancien salarié qui revient ne doit pas
@@ -94,6 +95,7 @@ async function listerSalaries(session) {
   ]);
   return [...(visibles?.list ?? []), ...(caches?.list ?? [])].map((salarie) => ({
     id: salarie.id,
+    code: salarie.code,
     nom: salarie.nom,
     prenom: salarie.prenom,
     dateNaissance: salarie.dateNaissance,
@@ -115,6 +117,14 @@ async function creerSalarie(session, salarie) {
   return String(resultat.id);
 }
 
+// Matricule (« code ») d'un salarié, attribué par Pégase à la création (doc §3.10.12). null si la
+// fiche n'existe plus (404).
+async function lireMatricule(session, personnelId) {
+  if (session.simule) return simulation.matriculeSimule(personnelId);
+  const salarie = await appeler(session, 'GET', `personnel/${encodeURIComponent(personnelId)}`, { cle: 'personnel' });
+  return salarie?.code ? String(salarie.code) : null;
+}
+
 // Ajout d'un document sur un salarié : fichier en base64 (doc §3.10.1).
 async function ajouterDocument(session, { personnelId, nomFichier, contenu, libelle, codeTypeDocument }) {
   if (session.simule) return;
@@ -129,4 +139,4 @@ async function ajouterDocument(session, { personnelId, nomFichier, contenu, libe
   });
 }
 
-module.exports = { ErreurPegase, ErreurPegaseNonConfigure, ouvrirSession, listerSalaries, creerSalarie, ajouterDocument };
+module.exports = { ErreurPegase, ErreurPegaseNonConfigure, ouvrirSession, listerSalaries, creerSalarie, lireMatricule, ajouterDocument };

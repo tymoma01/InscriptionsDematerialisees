@@ -64,7 +64,7 @@ export default function SuiviPegase({ pegase, demandeId, utilisateur, onRecharge
   return (
     <section className={`page-detail-dpae__bloc suivi-pegase suivi-pegase--${variante}`}>
       <h2>{titre(pegase)}</h2>
-      {pegase.pegasePersonnelId && <p>Identifiant Pégase : {pegase.pegasePersonnelId}</p>}
+      {pegase.pegaseMatricule && <p>Matricule Pégase : {pegase.pegaseMatricule}</p>}
       {pegase.statut === 'cree' && <p>Pièces justificatives envoyées : {pegase.piecesEnvoyees.length}</p>}
       {pegase.message && <p className={STATUTS_SANS_ALERTE.has(pegase.statut) ? undefined : 'suivi-pegase__message'}>{pegase.message}</p>}
       {pegase.piecesEnErreur.length > 0 && (

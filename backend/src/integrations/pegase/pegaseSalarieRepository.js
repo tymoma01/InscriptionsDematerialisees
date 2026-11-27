@@ -1,6 +1,10 @@
 // Accès base du module Pégase : suivi de l'envoi par demande DPAE (table pegase_salaries) et
 // lectures nécessaires à la construction de la fiche salarié.
 
+function enregistrerMatricule(bd, demandeId, pegaseMatricule) {
+  return bd('pegase_salaries').where({ demande_dpae_id: demandeId }).update({ pegase_matricule: pegaseMatricule });
+}
+
 function trouverSuivi(bd, demandeId) {
   return bd('pegase_salaries').where({ demande_dpae_id: demandeId }).first();
 }
@@ -8,7 +12,7 @@ function trouverSuivi(bd, demandeId) {
 // Une ligne par demande : chaque tentative remplace la précédente.
 // `creationForcee` : renseigné seulement par le choix « Créer quand même » (voir pegaseVerificationService) ;
 // absent, la valeur déjà enregistrée est conservée par le `merge` (jamais remise à faux par un nouvel envoi).
-function enregistrerSuivi(bd, demandeId, { statut, base = null, pegasePersonnelId = null, message = null, avertissements = [], piecesEnvoyees = [], piecesEnErreur = [], creationForcee }) {
+function enregistrerSuivi(bd, demandeId, { statut, base = null, pegasePersonnelId = null, pegaseMatricule = null, message = null, avertissements = [], piecesEnvoyees = [], piecesEnErreur = [], creationForcee }) {
   return bd('pegase_salaries')
     .insert({
       ...(creationForcee === undefined ? {} : { creation_forcee: creationForcee }),
@@ -16,6 +20,7 @@ function enregistrerSuivi(bd, demandeId, { statut, base = null, pegasePersonnelI
       statut,
       base,
       pegase_personnel_id: pegasePersonnelId,
+      pegase_matricule: pegaseMatricule,
       message,
       avertissements: JSON.stringify(avertissements),
       pieces_envoyees: JSON.stringify(piecesEnvoyees),
@@ -49,4 +54,4 @@ function supprimerSuiviSiStatut(bd, demandeId, statuts) {
   return bd('pegase_salaries').where({ demande_dpae_id: demandeId }).whereIn('statut', statuts).del();
 }
 
-module.exports = { trouverSuivi, enregistrerSuivi, supprimerSuiviSiStatut, trouverDernierDossierCandidat, libellesTypesPieces };
+module.exports = { trouverSuivi, enregistrerSuivi, enregistrerMatricule, supprimerSuiviSiStatut, trouverDernierDossierCandidat, libellesTypesPieces };

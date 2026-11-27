@@ -42,6 +42,7 @@ function preparer(t, { demande = DEMANDE, typePoste = 'hotel', suiviInitial = nu
       statut: ligne.statut,
       base: ligne.base ?? null,
       pegase_personnel_id: ligne.pegasePersonnelId ?? null,
+      pegase_matricule: ligne.pegaseMatricule ?? null,
       message: ligne.message ?? null,
       avertissements: ligne.avertissements ?? [],
       pieces_envoyees: ligne.piecesEnvoyees ?? [],
@@ -56,6 +57,7 @@ function preparer(t, { demande = DEMANDE, typePoste = 'hotel', suiviInitial = nu
   const ouvrirSession = t.mock.method(pegaseClient, 'ouvrirSession', async () => ({ sessionId: 's' }));
   t.mock.method(pegaseClient, 'listerSalaries', async () => salaries);
   const creer = t.mock.method(pegaseClient, 'creerSalarie', async () => '5000');
+  t.mock.method(pegaseClient, 'lireMatricule', async () => '08502');
   const ajouterDocument = t.mock.method(pegaseClient, 'ajouterDocument', async () => {});
   t.mock.method(pieceJustificativeService, 'listerPiecesJustificativesAvecContenu', async () => pieces);
   return { enregistrer, creer, ajouterDocument, ouvrirSession, suivi: () => suivi };
@@ -79,11 +81,12 @@ test('crée le salarié puis envoie ses pièces sous le type de document configu
   });
   assert.equal(suivi().statut, 'cree');
   assert.equal(suivi().pegase_personnel_id, '5000');
+  assert.equal(suivi().pegase_matricule, '08502');
   assert.deepEqual(suivi().pieces_envoyees, ['rib']);
 });
 
 test('un salarié déjà dans Pégase (même NIR) n’est pas recréé', async (t) => {
-  const { creer, ajouterDocument, suivi } = preparer(t, { salaries: [{ id: '12', nom: 'X', prenom: 'Y', numeroSS: '2900575123456-78' }] });
+  const { creer, ajouterDocument, suivi } = preparer(t, { salaries: [{ id: '12', code: '00412', nom: 'X', prenom: 'Y', numeroSS: '2900575123456-78' }] });
 
   await pegaseSalarieService.creerSalarieDepuisDemande(ENTITE, 42);
 
@@ -91,6 +94,7 @@ test('un salarié déjà dans Pégase (même NIR) n’est pas recréé', async (
   assert.equal(ajouterDocument.mock.calls.length, 0);
   assert.equal(suivi().statut, 'doublon');
   assert.equal(suivi().pegase_personnel_id, '12');
+  assert.equal(suivi().pegase_matricule, '00412');
 });
 
 test('ignore une entité sans Pégase', async (t) => {

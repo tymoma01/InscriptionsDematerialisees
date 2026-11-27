@@ -21,7 +21,7 @@ vi.mock('../../core/dossier/NotesDossier', () => ({ default: () => null }));
 vi.mock('../../core/dpae/TelechargementPdfDpae', () => ({ BoutonTelechargerPdfDemande: () => null }));
 
 const RH = { roleCode: 'rh', permissions: ['dpaeConsultation', 'dpaeTraitementRh'] };
-const FICHE = { id: '900', nom: '# CAFETIER JULIE MARTIN', prenom: 'Julie', dateNaissance: '1990-05-12', agence: 'HOTEL', niveau: 'identite', motif: 'mêmes nom, prénom et date de naissance' };
+const FICHE = { id: '900', matricule: '08502', nom: '# CAFETIER JULIE MARTIN', prenom: 'Julie', dateNaissance: '1990-05-12', agence: 'HOTEL', niveau: 'identite', motif: 'mêmes nom, prénom et date de naissance' };
 
 const erreur409 = (donnees) => Object.assign(new Error('409'), { response: { status: 409, data: donnees } });
 const CORRESPONDANCE = { erreur: 'Un salarié identique existe déjà dans Pégase.', code: 'pegase_correspondance', libelleBase: 'Hôtellerie', correspondances: [FICHE] };
@@ -61,7 +61,7 @@ describe('Validation d’une DPAE : choix face à une fiche Pégase identique', 
     dpaeService.validerDemande.mockRejectedValueOnce(erreur409(CORRESPONDANCE)).mockResolvedValueOnce();
     await ouvrirValidation();
     const fenetre = await screen.findByRole('dialog', { name: 'Un salarié identique existe déjà dans Pégase' });
-    expect(within(fenetre).getByText(/Identifiant Pégase : 900/)).toBeTruthy();
+    expect(within(fenetre).getByText(/Matricule Pégase : 08502/)).toBeTruthy();
     fireEvent.click(within(fenetre).getByRole('button', { name: 'Utiliser cette fiche' }));
     await waitFor(() => expect(dpaeService.validerDemande).toHaveBeenLastCalledWith('7', 3, { action: 'utiliser', pegasePersonnelId: '900' }));
     await waitFor(() => expect(screen.queryByText('Un salarié identique existe déjà dans Pégase')).toBeNull());

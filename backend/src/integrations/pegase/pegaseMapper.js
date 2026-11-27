@@ -171,6 +171,7 @@ function trouverCorrespondances(salaries, { nir, nom, prenom, dateNaissance }) {
     if (!resultat) continue;
     correspondances.push({
       id: String(salarie.id),
+      matricule: salarie.code ? String(salarie.code) : null,
       nom: salarie.nom ?? '',
       prenom: salarie.prenom ?? '',
       dateNaissance: dateIso(salarie.dateNaissance) ?? null,
