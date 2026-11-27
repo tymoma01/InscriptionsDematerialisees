@@ -108,7 +108,7 @@ async function trouverDossierOuEchouer(bd, entite, dossierId) {
 // changement de statut correspondant).
 async function appliquerTransition(
   entite,
-  { dossierId, codeAction, motifCode, commentaire, utilisateurId, roleCode },
+  { dossierId, codeAction, motifCode, commentaire, utilisateurId, roleCode, ignorerControleRole = false },
   bdExistante = null,
 ) {
   if (!commentaire || !commentaire.trim()) {
@@ -123,7 +123,9 @@ async function appliquerTransition(
     throw new ErreurTransitionInvalide(`Action "${codeAction}" non autorisée depuis le statut courant du dossier "${dossierId}".`);
   }
 
-  const autorisee = await workflowRepository.transitionAutoriseePourRole(bd, transition.id, roleCode);
+  // `ignorerControleRole` : action automatique déclenchée par une décision déjà contrôlée ailleurs
+  // (ex. validation d'une DPAE) ; la transition et ses gardes restent appliquées.
+  const autorisee = ignorerControleRole === true || (await workflowRepository.transitionAutoriseePourRole(bd, transition.id, roleCode));
   if (!autorisee) {
     throw new ErreurTransitionInvalide(`Rôle "${roleCode}" non autorisé pour l'action "${codeAction}".`);
   }
@@ -289,7 +291,8 @@ const STATUTS_EXCLUS_FORCAGE = [
 // le VRAI statut d'origine de chaque rendez-vous et pour supprimer son événement Outlook le cas
 // échéant — cette fonction reste un moteur générique, sans dépendance à journalAudit ni à
 // graphCalendarService (voir l'en-tête de ce fichier).
-async function forcerStatut(entite, { dossierId, statutCode, commentaire, dateEmbauche, utilisateurId, roleCode }) {
+// `bdExistante` : transaction déjà ouverte par l'appelant (le forçage y participe au lieu d'ouvrir la sienne).
+async function forcerStatut(entite, { dossierId, statutCode, commentaire, dateEmbauche, utilisateurId, roleCode }, bdExistante = null) {
   // Admin, Planning et RH (permission forcerStatut, core/auth/permissions.js).
   if (!aPermission(roleCode, 'forcerStatut')) {
     throw new ErreurTransitionInvalide('Seuls les rôles Admin, Planning et RH peuvent forcer le statut d’un dossier.');
@@ -298,7 +301,7 @@ async function forcerStatut(entite, { dossierId, statutCode, commentaire, dateEm
     throw new ErreurTransitionInvalide('Un commentaire est obligatoire pour forcer un changement de statut.');
   }
 
-  const bd = await db.obtenirKnex();
+  const bd = bdExistante ?? (await db.obtenirKnex());
   const dossier = await dossierRepository.trouverDossierAvecStatutParId(bd, entite.id, dossierId);
   if (!dossier) {
     throw new ErreurTransitionInvalide(`Dossier "${dossierId}" introuvable pour l'entité « ${entite.code} ».`);
@@ -345,7 +348,8 @@ async function forcerStatut(entite, { dossierId, statutCode, commentaire, dateEm
     );
   }
 
-  const rendezvousNeutralises = await bd.transaction(async (trx) => {
+  const executer = (rappel) => (bdExistante ? rappel(bdExistante) : bd.transaction(rappel));
+  const rendezvousNeutralises = await executer(async (trx) => {
     await dossierRepository.enregistrerChangementStatut(trx, {
       dossierId,
       statutId: statutCible.id,

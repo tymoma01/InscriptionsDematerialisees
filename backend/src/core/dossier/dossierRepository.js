@@ -316,6 +316,11 @@ function trouverDossiersBlacklistesCorrespondants(bd, entiteId, dossierId, codeS
 // Date d'embauche (migration 057, audit 2026-08-31) — écrite par embaucheService.marquerEmbauche
 // dans la MÊME transaction que la transition de statut vers 'embauche' (voir son commentaire
 // d'en-tête) : jamais appelée seule en dehors de ce flux.
+// Dossier le plus récent d'un candidat (un candidat n'a en pratique qu'un dossier).
+function trouverDernierDossierIdParCandidat(bd, entiteId, candidatId) {
+  return bd('dossiers').where({ entite_id: entiteId, candidat_id: candidatId }).orderBy('id', 'desc').first('id');
+}
+
 function mettreAJourDateEmbauche(trx, { dossierId, dateEmbauche }) {
   return trx('dossiers').where({ id: dossierId }).update({ date_embauche: dateEmbauche });
 }
@@ -1050,6 +1055,7 @@ module.exports = {
   trouverUtilisateurSysteme,
   enregistrerChangementStatut,
   mettreAJourDateEmbauche,
+  trouverDernierDossierIdParCandidat,
   trouverStatutParId,
   trouverDernierPassageAuStatut,
   memoriserStatutAvantBlacklist,

@@ -9,6 +9,7 @@ const { mockerUtilisateurs } = require('./utilisateursDpaeFactices');
 const demandeDpaeService = require('./demandeDpaeService');
 const siteAffectationRepository = require('./siteAffectationRepository');
 const notesDemandeDpaeRepository = require('./notesDemandeDpaeRepository');
+const embaucheSuiteDpaeService = require('./embaucheSuiteDpaeService');
 
 // Scénarios de concurrence et d'atomicité des décisions DPAE, sur une base factice qui reproduit ce
 // que garantit PostgreSQL : l'UPDATE ... WHERE statut AND version est un compare-and-set atomique, et
@@ -214,4 +215,16 @@ test('modification et décision RH simultanées sur la même demande : une seule
   assert.equal(etat.version, 3);
   // Une seule trace par décision gagnante ; la modification gagnante en écrit deux (modification et note).
   assert.equal(etat.audits.length, resultats[0].status === 'fulfilled' ? 2 : 1);
+});
+
+test('validation : une erreur du passage en « Embauché » annule la validation (statut, audit, notifications)', async (t) => {
+  const { etat } = creerBaseFactice(t);
+  t.mock.method(embaucheSuiteDpaeService, 'marquerEmbaucheSuiteDpae', async () => {
+    throw new Error('échec du passage en Embauché');
+  });
+  await assert.rejects(demandeDpaeService.valider(ENTITE, 7, 41, { version: 1 }), /échec du passage en Embauché/);
+  assert.equal(etat.statut, 'envoyee');
+  assert.equal(etat.version, 1);
+  assert.equal(etat.audits.length, 0);
+  assert.equal(etat.notifications.length, 0);
 });

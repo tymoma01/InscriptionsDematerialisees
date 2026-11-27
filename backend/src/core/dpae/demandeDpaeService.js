@@ -15,6 +15,7 @@ const formulaireTertiaire = require('./formulaireTertiaire');
 const { champsModifies } = require('./champsDemandeDpae');
 const { aPermission } = require('../auth/permissions');
 const { ENTITES, ROLES } = require('../auth/rbac');
+const embaucheSuiteDpaeService = require('./embaucheSuiteDpaeService');
 const pegaseSalarieService = require('../../integrations/pegase/pegaseSalarieService');
 
 class ErreurDemandeIntrouvable extends Error {}
@@ -366,7 +367,7 @@ const { PARTIE_DEMANDEUR, PARTIE_PLANNING, PARTIE_RH, TOUTES_LES_PARTIES } = not
 
 // `version` : version de la demande lue par l'appelant (verrouillage optimiste, voir
 // appliquerTransition). `adresseIp` : tracée dans journal_audit.
-// Une fois la validation enregistrée, le salarié est créé dans Pégase sans attendre la fin de
+// Le dossier candidat lié passe en « Embauché » (embaucheSuiteDpaeService). Une fois la validation enregistrée, le salarié est créé dans Pégase sans attendre la fin de
 // l'envoi (voir pegaseSalarieService : n'échoue jamais, résultat affiché sur la fiche).
 async function valider(entite, demandeId, traitantId, { version, adresseIp, roleCode } = {}) {
   await appliquerTransition(entite, demandeId, {
@@ -375,13 +376,17 @@ async function valider(entite, demandeId, traitantId, { version, adresseIp, role
     roleCode,
     utilisateurId: traitantId,
     adresseIp,
-    ecrire: (trx, demande, transition) =>
-      demandeDpaeRepository.marquerTraitee(trx, demandeId, {
+    ecrire: async (trx, demande, transition) => {
+      const lignes = await demandeDpaeRepository.marquerTraitee(trx, demandeId, {
         statutDepart: demande.statut,
         version: demande.version,
         statut: transition.vers,
         traitantId,
-      }),
+      });
+      // La validation termine le parcours : le dossier lié passe en « Embauché » dans la même transaction.
+      if (lignes === 1) await embaucheSuiteDpaeService.marquerEmbaucheSuiteDpae(trx, entite, { demande, utilisateurId: traitantId, roleCode, adresseIp });
+      return lignes;
+    },
     tracer: { action: 'demande_dpae_validation', donnees: {} },
     notifier: notifierParties(entite, traitantId, { type: 'demande_dpae_validee', action: 'validée', parties: [PARTIE_DEMANDEUR, PARTIE_PLANNING] }),
   });
