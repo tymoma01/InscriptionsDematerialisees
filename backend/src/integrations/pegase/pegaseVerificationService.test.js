@@ -56,13 +56,9 @@ function preparer(t, { salaries = [FICHE], demande = DEMANDE, suivi = null, indi
     etat.verifications.push(enregistree);
     return { id: enregistree.id, date_verification: enregistree.date_verification };
   });
-  t.mock.method(pegaseVerificationRepository, 'trouverVerification', async (_bd, id) => etat.verifications.find((v) => v.id === id));
   t.mock.method(pegaseVerificationRepository, 'trouverDerniereVerification', async (_bd, demandeId, contexte) =>
     [...etat.verifications].reverse().find((v) => v.demande_dpae_id === demandeId && (!contexte || v.contexte === contexte)),
   );
-  t.mock.method(pegaseVerificationRepository, 'rattacherADemande', async (_bd, id, demandeId) => {
-    etat.verifications.find((v) => v.id === id).demande_dpae_id = demandeId;
-  });
   t.mock.method(pegaseVerificationRepository, 'enregistrerChoix', async (_bd, id, { choix, pegasePersonnelId }) => {
     Object.assign(etat.verifications.find((v) => v.id === id), { choix, pegase_personnel_id_choisi: pegasePersonnelId });
     etat.choix.push(choix);
@@ -78,88 +74,54 @@ function preparer(t, { salaries = [FICHE], demande = DEMANDE, suivi = null, indi
   return { etat, ouvrirSession, entite };
 }
 
-const IDENTITE = { utilisateurId: 5, adresseIp: '127.0.0.1', nom: 'Martin', prenom: 'Julie', candidatId: null, division: 'hotellerie' };
+const VALIDATION = { version: 3, utilisateurId: 8, adresseIp: '127.0.0.1' };
 
-test('vérification du formulaire : aucune correspondance -> « aucun », conservée et tracée', async (t) => {
-  const { etat } = preparer(t, { salaries: [] });
-  const resultat = await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, { ...IDENTITE, demandeId: 42 });
-  assert.equal(resultat.resultat, 'aucun');
-  assert.deepEqual(resultat.correspondances, []);
-  assert.equal(etat.verifications.length, 1);
-  assert.match(etat.notes[0], /aucun salarié identique/);
-  assert.equal(etat.audits[0].action, 'demande_dpae_verification_pegase');
-});
+// Lance la vérification de validation et renvoie le choix exigé de la RH (null si rien à décider).
+async function verifierALaValidation(entite = ENTITE) {
+  try {
+    await pegaseVerificationService.preparerValidation(entite, 42, VALIDATION);
+    return null;
+  } catch (erreur) {
+    if (erreur instanceof pegaseVerificationService.ErreurChoixPegaseRequis) return erreur;
+    throw erreur;
+  }
+}
 
-test('vérification du formulaire : fiche « # POSTE PRÉNOM NOM » trouvée, sans NIR ; ni note ni cible avant l’enregistrement de la demande', async (t) => {
+test('validation : fiche « # POSTE PRÉNOM NOM » trouvée, sans NIR ; vérification conservée et tracée avec la demande', async (t) => {
   const { etat } = preparer(t);
-  const resultat = await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, IDENTITE);
-  assert.equal(resultat.resultat, 'trouve');
-  assert.equal(resultat.correspondances[0].id, '900');
-  assert.ok(!JSON.stringify(resultat).includes('2900575'));
-  assert.equal(etat.notes.length, 0);
-  assert.equal(etat.verifications[0].demande_dpae_id, null);
+  const choixExige = await verifierALaValidation();
+  assert.equal(choixExige.code, 'pegase_correspondance');
+  assert.equal(choixExige.correspondances[0].id, '900');
+  assert.ok(!JSON.stringify(choixExige.correspondances).includes('2900575'));
+  assert.equal(etat.verifications[0].demande_dpae_id, 42);
+  assert.match(etat.notes[0], /correspondant/);
+  assert.equal(etat.audits[0].action, 'demande_dpae_verification_pegase');
   assert.equal(etat.audits[0].donnees.nombre, 1);
 });
 
-test('plusieurs correspondances', async (t) => {
+test('validation : plusieurs correspondances', async (t) => {
   preparer(t, { salaries: [FICHE, { ...FICHE, id: 901, nom: 'MARTIN' }] });
-  const resultat = await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, IDENTITE);
-  assert.equal(resultat.correspondances.length, 2);
+  const choixExige = await verifierALaValidation();
+  assert.equal(choixExige.correspondances.length, 2);
 });
 
-test('Pégase indisponible : résultat « indisponible », jamais d’exception', async (t) => {
-  const { etat } = preparer(t, { indisponible: true });
-  const resultat = await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, IDENTITE);
-  assert.equal(resultat.resultat, 'indisponible');
-  assert.equal(etat.verifications[0].resultat, 'indisponible');
-});
-
-test('base choisie : Tertiaire pour une demande Tertiaire, Hôtellerie pour une demande Hôtellerie', async (t) => {
-  const { etat } = preparer(t);
-  await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, { ...IDENTITE, division: 'tertiaire' });
-  await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, { ...IDENTITE, division: 'hotellerie' });
-  assert.deepEqual(etat.sessions, ['pegase-token-tertiaire', 'pegase-token']);
+test('base choisie sans candidat lié : entité de la demande (Tertiaire, Hôtellerie, et Hôtellerie pour toute autre valeur)', async (t) => {
+  const { etat } = preparer(t, { demande: { ...DEMANDE, candidat_id: null, division: 'tertiaire' } });
+  assert.equal((await verifierALaValidation()).base, 'tertiaire');
+  for (const division of ['hotellerie', '', 'autre']) {
+    preparer(t, { demande: { ...DEMANDE, candidat_id: null, division } });
+    const choixExige = await verifierALaValidation();
+    assert.equal(choixExige.base, 'hotellerie');
+    assert.equal(choixExige.libelleBase, 'Hôtellerie');
+  }
+  assert.equal(etat.sessions[0], 'pegase-token-tertiaire');
 });
 
 test('avec un candidat lié, la base suit son type de poste et la comparaison utilise date de naissance et NIR', async (t) => {
-  const { etat } = preparer(t, { typePoste: 'bureau', salaries: [{ ...FICHE, numeroSS: '1850175123456-11' }] });
-  const resultat = await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, { ...IDENTITE, candidatId: 7, division: 'tertiaire' });
+  const { etat } = preparer(t, { typePoste: 'bureau', salaries: [{ ...FICHE, numeroSS: '1850175123456-11' }], demande: { ...DEMANDE, division: 'tertiaire' } });
+  assert.equal(await verifierALaValidation(), null);
   assert.equal(etat.sessions[0], 'pegase-token-tertiaire');
-  assert.equal(resultat.resultat, 'aucun');
 });
-
-test('« C’est cette personne » : rattache l’identifiant Pégase à la demande (statut retrouvé) et trace', async (t) => {
-  const demande = { ...DEMANDE, salarie_deja_employe: true };
-  const { etat } = preparer(t, { demande });
-  const verification = await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, IDENTITE);
-  await pegaseVerificationService.appliquerApresEnregistrement(ENTITE, 42, { utilisateurId: 5, adresseIp: 'x', verificationId: verification.verificationId, pegasePersonnelId: '900' });
-  assert.equal(etat.suivi.statut, 'retrouve');
-  assert.equal(etat.suivi.pegase_personnel_id, '900');
-  assert.equal(etat.verifications[0].demande_dpae_id, 42);
-  assert.equal(etat.choix[0], 'c_est_cette_personne');
-  assert.ok(etat.notes.some((note) => note.includes('n° 900')));
-  assert.ok(etat.audits.some((audit) => audit.action === 'demande_dpae_pegase_c_est_cette_personne'));
-});
-
-test('« C’est cette personne » : refusé pour la vérification d’un autre utilisateur, pour une fiche hors liste et pour un salarié non déclaré déjà employé (Tertiaire)', async (t) => {
-  const demande = { ...DEMANDE, salarie_deja_employe: true };
-  const { etat } = preparer(t, { demande });
-  const verification = await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, IDENTITE);
-  await pegaseVerificationService.appliquerApresEnregistrement(ENTITE, 42, { utilisateurId: 6, adresseIp: 'x', verificationId: verification.verificationId, pegasePersonnelId: '900' });
-  await pegaseVerificationService.appliquerApresEnregistrement(ENTITE, 42, { utilisateurId: 5, adresseIp: 'x', verificationId: verification.verificationId, pegasePersonnelId: '555' });
-  assert.equal(etat.suivi, null);
-
-  preparer(t, { demande: { ...DEMANDE, salarie_deja_employe: false } });
-  await pegaseVerificationService.appliquerApresEnregistrement(ENTITE, 42, { utilisateurId: 5, adresseIp: 'x', verificationId: verification.verificationId, pegasePersonnelId: '900' });
-});
-
-test('rattachement retiré (null) : le suivi « retrouvé » posé avant la validation est supprimé', async (t) => {
-  const { etat } = preparer(t, { demande: { ...DEMANDE, salarie_deja_employe: true }, suivi: { id: 1, statut: 'retrouve', pegase_personnel_id: '900' } });
-  await pegaseVerificationService.appliquerApresEnregistrement(ENTITE, 42, { utilisateurId: 5, adresseIp: 'x', pegasePersonnelId: null });
-  assert.deepEqual(etat.suppressions, ['retrouve']);
-});
-
-const VALIDATION = { version: 3, utilisateurId: 8, adresseIp: '127.0.0.1' };
 
 test('validation : aucune correspondance -> rien à décider, validation comme aujourd’hui', async (t) => {
   const { etat } = preparer(t, { salaries: [] });
@@ -268,26 +230,6 @@ test('création : fiche existante rattachée (« Utiliser cette fiche ») -> auc
   assert.equal(etat.suivi.statut, 'retrouve');
 });
 
-test('hors production : Pégase non configuré (module inactif, aucune base, jeton absent) -> message dédié, pas « Entité absente » ni « ne répond pas »', async (t) => {
-  const MESSAGE = 'Pégase n’est pas configuré dans cet environnement.';
-  for (const entite of [{ ...ENTITE, pegase_actif: false }, { ...ENTITE, pegase_config: {} }]) {
-    preparer(t);
-    const resultat = await pegaseVerificationService.verifierDepuisFormulaire(entite, { ...IDENTITE, division: '' });
-    assert.equal(resultat.resultat, 'indisponible');
-    assert.equal(resultat.message, MESSAGE);
-    assert.equal(resultat.nonConfigure, true);
-    t.mock.restoreAll();
-  }
-  // Jeton absent de Key Vault.
-  preparer(t);
-  t.mock.method(pegaseClient, 'ouvrirSession', async () => {
-    throw new pegaseClient.ErreurPegaseNonConfigure('Token Pégase introuvable dans Key Vault (secret « pegase-token-dev »).');
-  });
-  const resultat = await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, IDENTITE);
-  assert.equal(resultat.message, MESSAGE);
-  assert.equal(resultat.nonConfigure, true);
-});
-
 test('validation hors production : Pégase non configuré -> 409 « indisponible » marqué non configuré', async (t) => {
   preparer(t);
   t.mock.method(pegaseClient, 'ouvrirSession', async () => {
@@ -299,28 +241,9 @@ test('validation hors production : Pégase non configuré -> 409 « indisponible
   );
 });
 
-test('sans candidat, Hôtellerie choisie : la vérification interroge la base Hôtellerie', async (t) => {
-  const { etat } = preparer(t);
-  const resultat = await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, { ...IDENTITE, candidatId: null, division: 'hotellerie' });
-  assert.deepEqual(etat.sessions, ['pegase-token']);
-  assert.equal(resultat.base, 'hotellerie');
-  assert.equal(resultat.libelleBase, 'Hôtellerie');
-});
-
-test('sans candidat, demande non enregistrée, Tertiaire choisi : la vérification interroge la base Tertiaire', async (t) => {
-  const { etat } = preparer(t);
-  const resultat = await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, { ...IDENTITE, candidatId: null, division: 'tertiaire', demandeId: null });
-  assert.deepEqual(etat.sessions, ['pegase-token-tertiaire']);
-  assert.equal(resultat.base, 'tertiaire');
-  assert.equal(resultat.libelleBase, 'Tertiaire');
-});
-
-test('sans candidat, entité autre que Tertiaire (vide, « autre ») : base Hôtellerie, jamais « Entité absente »', async (t) => {
-  const { etat } = preparer(t);
-  for (const division of ['', 'autre']) {
-    const resultat = await pegaseVerificationService.verifierDepuisFormulaire(ENTITE, { ...IDENTITE, candidatId: null, division });
-    assert.equal(resultat.base, 'hotellerie');
-    assert.ok(!(resultat.message ?? '').includes('absente'));
-  }
-  assert.deepEqual(etat.sessions, ['pegase-token', 'pegase-token']);
+test('validation hors production : aucune base configurée -> 409 « indisponible » marqué non configuré', async (t) => {
+  preparer(t);
+  const choixExige = await verifierALaValidation({ ...ENTITE, pegase_config: {} });
+  assert.equal(choixExige.code, 'pegase_indisponible');
+  assert.equal(choixExige.nonConfigure, true);
 });

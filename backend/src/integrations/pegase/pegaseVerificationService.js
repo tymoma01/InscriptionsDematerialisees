@@ -14,7 +14,7 @@ const pegaseVerificationRepository = require('./pegaseVerificationRepository');
 const pegaseSalarieService = require('./pegaseSalarieService');
 
 // Vérification dans Pégase AVANT la création d'un salarié : lecture seule (aucune écriture dans Pégase),
-// depuis le formulaire DPAE (facultative) puis automatiquement à la validation par la RH. Le résultat
+// uniquement à la validation par la RH ou l'Admin. Le résultat
 // de chaque vérification est conservé (pegase_verifications), tracé dans les notes de la demande et dans
 // journal_audit (insertion seulement, jamais de donnée personnelle ni de NIR : identifiants Pégase,
 // base, nombre de correspondances). Ce module ne modifie pas la création elle-même
@@ -32,7 +32,6 @@ const RESULTAT_AUCUN = 'aucun';
 const RESULTAT_TROUVE = 'trouve';
 const RESULTAT_INDISPONIBLE = 'indisponible';
 
-const CHOIX_C_EST_CETTE_PERSONNE = 'c_est_cette_personne';
 const CHOIX_UTILISER = 'utiliser';
 const CHOIX_CREER = 'creer';
 const CHOIX_SANS_VERIFICATION = 'valider_sans_verification';
@@ -138,124 +137,6 @@ async function tracer(trx, entite, { demandeId, utilisateurId, adresseIp, action
     cibleId: verificationId,
     donnees: { demandeId: demandeId ?? null, ...donnees },
     adresseIp,
-  });
-}
-
-const presentation = (ligne, correspondances = ligne.correspondances) => ({
-  verificationId: ligne.id,
-  resultat: ligne.resultat,
-  base: ligne.base,
-  libelleBase: libelleBase(ligne.base),
-  correspondances,
-  message: ligne.message,
-  nonConfigure: ligne.message === MESSAGE_NON_CONFIGURE,
-  dateVerification: ligne.date_verification,
-  choix: ligne.choix ?? null,
-  pegasePersonnelIdChoisi: ligne.pegase_personnel_id_choisi ?? null,
-});
-
-// Vérification demandée depuis le formulaire (bouton « Vérifier dans Pégase »). `demandeId` : modification
-// d'une demande existante ; absent à la création (la vérification est rattachée à l'enregistrement).
-async function verifierDepuisFormulaire(entite, { utilisateurId, adresseIp, nom, prenom, candidatId, division, demandeId = null }) {
-  const resultat = await rechercher(entite, { nom, prenom, candidatId, division });
-  const bd = await db.obtenirKnex();
-  return bd.transaction(async (trx) => {
-    const ligne = await pegaseVerificationRepository.enregistrerVerification(trx, {
-      demandeId,
-      utilisateurId,
-      contexte: 'formulaire',
-      base: resultat.base,
-      resultat: resultat.resultat,
-      correspondances: resultat.correspondances,
-      message: resultat.message,
-    });
-    await tracer(trx, entite, {
-      demandeId,
-      utilisateurId,
-      adresseIp,
-      action: 'demande_dpae_verification_pegase',
-      contenuNote: libelleResultat(resultat),
-      verificationId: ligne.id,
-      donnees: { contexte: 'formulaire', resultat: resultat.resultat, base: resultat.base, nombre: resultat.correspondances.length },
-    });
-    return presentation({ ...ligne, ...resultat, resultat: resultat.resultat, correspondances: resultat.correspondances });
-  });
-}
-
-// Dernière vérification enregistrée pour la fiche d'une demande (affichée dans le formulaire de modification).
-async function derniereVerificationPourDemande(entite, demandeId) {
-  if (!entite.pegase_actif) return null;
-  const bd = await db.obtenirKnex();
-  const ligne = await pegaseVerificationRepository.trouverDerniereVerification(bd, demandeId);
-  return ligne ? presentation(ligne) : null;
-}
-
-// Après l'enregistrement d'une demande (création ou modification) : rattache la vérification du formulaire
-// à la demande et applique « C'est cette personne » (id Pégase retenu : `pegasePersonnelId` ; `null` =
-// rattachement retiré). Ne fait rien si la vérification n'appartient pas à l'utilisateur : jamais confiance
-// au client. Le rattachement n'est retenu que si la demande déclare un salarié déjà employé.
-async function appliquerApresEnregistrement(entite, demandeId, { utilisateurId, adresseIp, verificationId, pegasePersonnelId }) {
-  if (!entite.pegase_actif) return;
-  const bd = await db.obtenirKnex();
-  await bd.transaction(async (trx) => {
-    const demande = await demandeDpaeRepository.trouverDemandeParId(trx, entite.id, demandeId);
-    if (!demande || demande.statut === statutsDpae.STATUT_VALIDEE) return;
-
-    let verification = null;
-    if (verificationId) {
-      verification = await pegaseVerificationRepository.trouverVerification(trx, verificationId);
-      const valide = verification && verification.utilisateur_id === utilisateurId && (verification.demande_dpae_id === null || verification.demande_dpae_id === demandeId);
-      if (!valide) return;
-      if (verification.demande_dpae_id === null) {
-        await pegaseVerificationRepository.rattacherADemande(trx, verificationId, demandeId);
-        await tracer(trx, entite, {
-          demandeId,
-          utilisateurId,
-          adresseIp,
-          action: 'demande_dpae_verification_pegase_rattachee',
-          contenuNote: libelleResultat({ resultat: verification.resultat, base: verification.base, correspondances: verification.correspondances }),
-          verificationId,
-          donnees: { contexte: 'formulaire', resultat: verification.resultat, base: verification.base, nombre: verification.correspondances.length },
-        });
-      }
-    }
-
-    const suivi = await pegaseSalarieRepository.trouverSuivi(trx, demandeId);
-    if (pegasePersonnelId === null || (pegasePersonnelId !== undefined && !demande.salarie_deja_employe)) {
-      if (suivi?.statut === 'retrouve') {
-        await pegaseSalarieRepository.supprimerSuiviSiStatut(trx, demandeId, ['retrouve']);
-        await tracer(trx, entite, {
-          demandeId,
-          utilisateurId,
-          adresseIp,
-          action: 'demande_dpae_pegase_rattachement_retire',
-          contenuNote: 'Rattachement à une fiche Pégase retiré.',
-          verificationId: verification?.id ?? suivi.id ?? 0,
-          donnees: { pegasePersonnelId: suivi.pegase_personnel_id },
-        });
-      }
-      return;
-    }
-    if (!pegasePersonnelId || !verification || !demande.salarie_deja_employe) return;
-
-    const choisie = verification.correspondances.find((correspondance) => correspondance.id === String(pegasePersonnelId));
-    if (!choisie) return;
-    await pegaseSalarieRepository.enregistrerSuivi(trx, demandeId, {
-      statut: 'retrouve',
-      base: verification.base,
-      pegasePersonnelId: choisie.id,
-      message: `Salarié rattaché depuis la vérification Pégase du formulaire (base ${libelleBase(verification.base)}).`,
-    });
-    await pegaseVerificationRepository.enregistrerChoix(trx, verification.id, { choix: CHOIX_C_EST_CETTE_PERSONNE, pegasePersonnelId: choisie.id });
-    await tracer(trx, entite, {
-      demandeId,
-      utilisateurId,
-      adresseIp,
-      action: 'demande_dpae_pegase_c_est_cette_personne',
-      contenuNote: `Rattachement à la fiche Pégase n° ${choisie.id} (« C'est cette personne »).`,
-      verificationId: verification.id,
-      donnees: { pegasePersonnelId: choisie.id, base: verification.base },
-    });
   });
 }
 
@@ -398,8 +279,5 @@ module.exports = {
   ErreurChoixPegaseRequis,
   CODE_CORRESPONDANCE,
   CODE_INDISPONIBLE,
-  verifierDepuisFormulaire,
-  derniereVerificationPourDemande,
-  appliquerApresEnregistrement,
   preparerValidation,
 };

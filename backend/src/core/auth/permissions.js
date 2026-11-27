@@ -83,9 +83,6 @@ const PERMISSIONS = {
   dpaeTraitementRh: [RH, ADMIN],
   // Relance de la création du salarié dans Pégase (et de l'envoi de ses pièces) après un échec.
   dpaeRelancePegase: [RH, ADMIN],
-  // Vérification dans Pégase depuis le formulaire (création et modification) : mêmes rôles que dpaeCreation et
-  // dpaeModification. Les choix à la validation (utiliser la fiche, créer quand même) restent ceux de dpaeTraitementRh.
-  dpaePegaseVerification: [...PLANNINGS, ADMIN, INSPECTEUR_HOTELLERIE, INSPECTEUR],
   dpaeConsultation: [ADMIN, RH, ...PLANNINGS, INSPECTEUR_HOTELLERIE, INSPECTEUR],
   // Parmi eux, qui voit TOUTES les demandes de son entité (les autres : seulement les leurs).
   dpaeConsultationToutes: [ADMIN, RH, ...PLANNINGS, INSPECTEUR_HOTELLERIE],

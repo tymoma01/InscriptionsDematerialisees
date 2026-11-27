@@ -16,10 +16,6 @@ async function enregistrerVerification(bd, { demandeId = null, utilisateurId, co
   return ligne;
 }
 
-function trouverVerification(bd, verificationId) {
-  return bd('pegase_verifications').where({ id: verificationId }).first();
-}
-
 // Dernière vérification d'une demande (la plus récente fait foi), du contexte donné si précisé.
 function trouverDerniereVerification(bd, demandeId, contexte) {
   return bd('pegase_verifications')
@@ -31,12 +27,8 @@ function trouverDerniereVerification(bd, demandeId, contexte) {
     .first();
 }
 
-function rattacherADemande(bd, verificationId, demandeId) {
-  return bd('pegase_verifications').where({ id: verificationId }).update({ demande_dpae_id: demandeId });
-}
-
 function enregistrerChoix(bd, verificationId, { choix, pegasePersonnelId = null }) {
   return bd('pegase_verifications').where({ id: verificationId }).update({ choix, pegase_personnel_id_choisi: pegasePersonnelId });
 }
 
-module.exports = { enregistrerVerification, trouverVerification, trouverDerniereVerification, rattacherADemande, enregistrerChoix };
+module.exports = { enregistrerVerification, trouverDerniereVerification, enregistrerChoix };

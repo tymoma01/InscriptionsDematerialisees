@@ -305,25 +305,6 @@ const modificationBodySchema = demandeBaseSchema
 // envoyé par un ancien client est ignoré (la raison se consigne dans les notes de la demande).
 const validationBodySchema = z.object({ version: versionSchema });
 
-// Vérification Pégase : le formulaire envoie l'identité à contrôler ; `demandeId` seulement en modification.
-const verificationPegaseBodySchema = z.object({
-  salarieNom: z.string().trim().min(1).max(100),
-  salariePrenom: z.string().trim().min(1).max(100),
-  candidatId: z.coerce.number().int().positive().nullish(),
-  // Entité de la demande (Hôtellerie ou Tertiaire), toujours choisie dans le formulaire, même avant le premier
-  // enregistrement : elle désigne la base Pégase quand aucun candidat n'est lié. Absente : refus (ne doit pas se produire).
-  division: z.enum(['hotellerie', 'tertiaire'], { error: 'Entité de la demande manquante : la vérification Pégase est refusée.' }),
-  demandeId: z.coerce.number().int().positive().nullish(),
-});
-
-// Champs facultatifs joints à l'enregistrement d'une demande (création et modification) : vérification faite
-// depuis le formulaire, et fiche Pégase retenue (« C'est cette personne » ; null = rattachement retiré).
-// Lus à part de la demande : ils ne font pas partie de ses champs.
-const rattachementPegaseSchema = z.object({
-  verificationPegaseId: z.coerce.number().int().positive().optional(),
-  pegasePersonnelIdChoisi: z.string().trim().min(1).max(50).nullable().optional(),
-});
-
 // Choix de la RH à la validation (« Utiliser cette fiche », « Créer quand même », validation sans vérification).
 const choixPegaseSchema = z
   .object({
@@ -332,23 +313,6 @@ const choixPegaseSchema = z
   })
   .optional();
 
-// Application (sans jamais faire échouer l'enregistrement déjà réussi) des champs Pégase joints à une demande.
-async function appliquerRattachementPegase(req, demandeId) {
-  const rattachement = rattachementPegaseSchema.safeParse(req.body ?? {});
-  if (!rattachement.success) return;
-  const { verificationPegaseId, pegasePersonnelIdChoisi } = rattachement.data;
-  if (verificationPegaseId === undefined && pegasePersonnelIdChoisi === undefined) return;
-  try {
-    await pegaseVerificationService.appliquerApresEnregistrement(req.entite, demandeId, {
-      utilisateurId: req.utilisateur.id,
-      adresseIp: req.ip,
-      verificationId: verificationPegaseId,
-      pegasePersonnelId: pegasePersonnelIdChoisi,
-    });
-  } catch (erreur) {
-    console.error(`Pégase : rattachement de la vérification impossible pour la demande DPAE n° ${demandeId}.`, erreur);
-  }
-}
 // Renvoi : le motif n'est exigé que pour une demande du Tertiaire (vérifié par le service, qui connaît
 // l'entité de la demande) ; mis en forme ici, 1 000 caractères au plus.
 const renvoiBodySchema = validationBodySchema.extend({ motif: z.string().max(1000, 'Le motif du renvoi ne peut pas dépasser 1 000 caractères.').optional() });
@@ -419,8 +383,6 @@ router.post('/', requirePermission('dpaeCreation'), async (req, res, next) => {
       donnees: { typeDemande: donnees.typeDemande, sitesAffectationIds: donnees.sitesAffectationIds },
       adresseIp: req.ip,
     });
-
-    await appliquerRattachementPegase(req, demandeId);
 
     res.status(201).json({ demandeId });
   } catch (erreur) {
@@ -608,39 +570,6 @@ router.get('/', requirePermission('dpaeTraitementRh'), async (req, res, next) =>
   }
 });
 
-// POST /api/dpae/pegase/verifier { salarieNom, salariePrenom, candidatId?, division?, demandeId? } — recherche dans
-// Pégase (lecture seule) des fiches qui pourraient être celle du salarié, depuis le formulaire. Jamais
-// bloquant : Pégase injoignable donne `resultat: 'indisponible'` (200). Aucun NIR dans la réponse. En
-// modification (`demandeId`), seul celui qui peut modifier la demande peut la vérifier.
-router.post('/pegase/verifier', requirePermission('dpaePegaseVerification'), async (req, res, next) => {
-  try {
-    const corps = verificationPegaseBodySchema.parse(req.body ?? {});
-    const { division } = appliquerEntiteDuRole(req.utilisateur.roleCode, { division: corps.division });
-    if (corps.demandeId) {
-      const demande = await demandeDpaeService.obtenirDemande(req.entite, corps.demandeId);
-      demandeDpaeService.verifierEntiteAccessible(req.utilisateur.roleCode, demande);
-      if (!demandeDpaeService.peutModifierDemande({ roleCode: req.utilisateur.roleCode, utilisateurId: req.utilisateur.id, demande })) {
-        return res.status(403).json({ erreur: 'Rôle insuffisant pour cette action.' });
-      }
-    }
-    const resultat = await pegaseVerificationService.verifierDepuisFormulaire(req.entite, {
-      utilisateurId: req.utilisateur.id,
-      adresseIp: req.ip,
-      nom: corps.salarieNom,
-      prenom: corps.salariePrenom,
-      candidatId: corps.candidatId ?? null,
-      division,
-      demandeId: corps.demandeId ?? null,
-    });
-    res.json(resultat);
-  } catch (erreur) {
-    if (erreur instanceof demandeDpaeService.ErreurEntiteHorsPerimetre) return res.status(403).json({ erreur: erreur.message });
-    if (erreur instanceof demandeDpaeService.ErreurDemandeIntrouvable) return res.status(404).json({ erreur: erreur.message });
-    if (erreur instanceof z.ZodError) return repondreErreurValidation(res, erreur, true);
-    next(erreur);
-  }
-});
-
 // GET /api/dpae/:id — fiche d'une demande. Garde de rôle explicite (2026-09-30 : auparavant aucune,
 // le seul fait d'être l'auteur suffisait, quel que soit le rôle) : rôles de consultation seulement,
 // puis règle par demande (demandeDpaeService.peutConsulterDemande) — toutes pour Admin, RH et
@@ -658,7 +587,6 @@ router.get('/:id', requirePermission('dpaeConsultation'), async (req, res, next)
     res.json({
       ...demande,
       pegase: await pegaseSalarieService.suiviPourDemande(req.entite, demande),
-      verificationPegase: await pegaseVerificationService.derniereVerificationPourDemande(req.entite, demande.id),
     });
   } catch (erreur) {
     if (erreur instanceof demandeDpaeService.ErreurEntiteHorsPerimetre) {
@@ -766,7 +694,6 @@ router.put('/:id', requirePermission(statutsDpae.permissionPourAction(statutsDpa
       roleCode: req.utilisateur.roleCode,
       adresseIp: req.ip,
     });
-    await appliquerRattachementPegase(req, id);
     res.json({ statut, version: nouvelleVersion, noteEnregistree: Boolean(noteEnregistree) });
   } catch (erreur) {
     if (erreur instanceof z.ZodError) return repondreErreurValidation(res, erreur, demandeDuTertiaire(req));

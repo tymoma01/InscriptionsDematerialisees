@@ -35,48 +35,13 @@ async function appeler(methode, chemin, { params = {}, body = {}, roleCode = 'rh
   return { res, erreur };
 }
 
-test('droits : dpaePegaseVerification = mêmes rôles que dpaeCreation et dpaeModification ; dpaeTraitementRh inchangé (RH, Admin)', () => {
-  assert.deepEqual([...PERMISSIONS.dpaePegaseVerification].sort(), [...PERMISSIONS.dpaeCreation].sort());
-  assert.deepEqual([...PERMISSIONS.dpaePegaseVerification].sort(), [...PERMISSIONS.dpaeModification].sort());
+test('droits : dpaeTraitementRh (RH, Admin) ; la permission de vérification depuis le formulaire n’existe plus', () => {
   assert.deepEqual([...PERMISSIONS.dpaeTraitementRh].sort(), ['admin', 'rh']);
+  assert.equal(PERMISSIONS.dpaePegaseVerification, undefined);
 });
 
-test('POST /pegase/verifier : réservé aux rôles qui créent ou modifient une DPAE ; RH, Accueil/Coordination et Formateur refusés', () => {
-  const garde = couche('post', '/pegase/verifier')[0].handle;
-  for (const roleCode of ['planning', 'planning_tertiaire', 'admin', 'inspecteur_hotellerie', 'inspecteur']) assert.equal(executerGarde(garde, roleCode).autorise, true, roleCode);
-  for (const roleCode of ['rh', 'accueil_coordination', 'formateur']) assert.equal(executerGarde(garde, roleCode).statut, 403, roleCode);
-});
-
-test('POST /pegase/verifier : identité obligatoire (400) ; la division d’un rôle du Tertiaire est imposée', async (t) => {
-  const verifier = t.mock.method(pegaseVerificationService, 'verifierDepuisFormulaire', async () => ({ resultat: 'aucun', correspondances: [] }));
-  let { res } = await appeler('post', '/pegase/verifier', { roleCode: 'planning', body: { salarieNom: 'Martin', division: 'hotellerie' } });
-  assert.equal(res.statut, 400);
-  assert.equal(verifier.mock.calls.length, 0);
-
-  ({ res } = await appeler('post', '/pegase/verifier', { roleCode: 'planning_tertiaire', body: { salarieNom: 'Martin', salariePrenom: 'Julie', division: 'hotellerie' } }));
-  assert.equal(res.statut, 200);
-  assert.equal(verifier.mock.calls[0].arguments[1].division, 'tertiaire');
-  assert.equal(verifier.mock.calls[0].arguments[1].utilisateurId, 9);
-});
-
-test('POST /pegase/verifier : requête sans entité refusée (400, message clair), aucune vérification', async (t) => {
-  const verifier = t.mock.method(pegaseVerificationService, 'verifierDepuisFormulaire', async () => ({}));
-  for (const division of [undefined, '', 'autre']) {
-    const { res } = await appeler('post', '/pegase/verifier', { roleCode: 'planning', body: { salarieNom: 'Martin', salariePrenom: 'Julie', division } });
-    assert.equal(res.statut, 400, String(division));
-    assert.match(res.corps.erreur, /Entité de la demande manquante/);
-  }
-  assert.equal(verifier.mock.calls.length, 0);
-});
-
-test('POST /pegase/verifier : en modification, seul celui qui peut modifier la demande peut la vérifier', async (t) => {
-  t.mock.method(demandeDpaeService, 'obtenirDemande', async () => ({ id: 7, demandeur_id: 3, division: 'hotellerie' }));
-  t.mock.method(demandeDpaeService, 'verifierEntiteAccessible', () => {});
-  t.mock.method(demandeDpaeService, 'peutModifierDemande', () => false);
-  const verifier = t.mock.method(pegaseVerificationService, 'verifierDepuisFormulaire', async () => ({}));
-  const { res } = await appeler('post', '/pegase/verifier', { roleCode: 'inspecteur_hotellerie', body: { salarieNom: 'Martin', salariePrenom: 'Julie', division: 'hotellerie', demandeId: 7 } });
-  assert.equal(res.statut, 403);
-  assert.equal(verifier.mock.calls.length, 0);
+test('aucune route de vérification Pégase hors validation', () => {
+  assert.equal(dpaeRouter.stack.some((c) => c.route && c.route.path === '/pegase/verifier'), false);
 });
 
 test('PATCH /:id/valider : correspondance -> 409 avec le code et la liste ; le choix « Annuler » n’appelle jamais la validation', async (t) => {
@@ -120,27 +85,11 @@ test('PATCH /:id/valider : garde inchangée (RH et Admin seulement)', () => {
   for (const roleCode of ['planning', 'planning_tertiaire', 'inspecteur_hotellerie']) assert.equal(executerGarde(garde, roleCode).statut, 403, roleCode);
 });
 
-test('GET /:id : la dernière vérification Pégase est jointe à la fiche', async (t) => {
+test('GET /:id : la fiche ne porte plus de vérification issue du formulaire', async (t) => {
   t.mock.method(demandeDpaeService, 'obtenirDemande', async () => ({ id: 7, statut: 'envoyee', demandeur_id: 9 }));
   t.mock.method(demandeDpaeService, 'verifierEntiteAccessible', () => {});
   t.mock.method(demandeDpaeService, 'peutConsulterDemande', () => true);
   t.mock.method(pegaseSalarieService, 'suiviPourDemande', async () => null);
-  t.mock.method(pegaseVerificationService, 'derniereVerificationPourDemande', async () => ({ resultat: 'trouve', correspondances: [{ id: '900' }] }));
   const { res } = await appeler('get', '/:id', { params: { id: '7' } });
-  assert.equal(res.corps.verificationPegase.resultat, 'trouve');
-});
-
-test('POST / et PUT /:id : la vérification du formulaire est rattachée après l’enregistrement, sans jamais le faire échouer', async (t) => {
-  const appliquer = t.mock.method(pegaseVerificationService, 'appliquerApresEnregistrement', async () => {
-    throw new Error('incident');
-  });
-  t.mock.method(demandeDpaeService, 'modifierDemande', async () => ({ statut: 'envoyee', version: 4, noteEnregistree: true }));
-  const corps = {
-    typeDemande: 'nouvelle_embauche', salarieNom: 'Martin', salariePrenom: 'Léa', salarieDejaEmploye: true, sitesAffectationIds: [10], poste: 'equipier',
-    typeContrat: 'cdi', dateDebut: '2026-10-12', verifBesoinHotel: true, verifTousJoursInclus: true, verifNonPlanification: true,
-    version: 3, noteModification: 'Correction', verificationPegaseId: 12, pegasePersonnelIdChoisi: '900',
-  };
-  const { res } = await appeler('put', '/:id', { params: { id: '7' }, body: corps, roleCode: 'planning' });
-  assert.equal(res.statut, 200);
-  assert.deepEqual(appliquer.mock.calls[0].arguments.slice(1), [7, { utilisateurId: 9, adresseIp: '127.0.0.1', verificationId: 12, pegasePersonnelId: '900' }]);
+  assert.equal(res.corps.verificationPegase, undefined);
 });

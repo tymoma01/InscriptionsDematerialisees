@@ -1,6 +1,32 @@
 import { useEffect, useState } from 'react';
-import { ListeCorrespondancesPegase } from '../../core/dpae/VerificationPegase';
 import './ModaleConfirmationDpae.css';
+import './ModaleChoixPegase.css';
+
+const formaterNaissance = (date) => (date ? new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR') : 'non renseignée');
+
+// Fiches Pégase correspondantes : nom, prénom, date de naissance, agence, identifiant. Jamais de NIR.
+function ListeCorrespondancesPegase({ correspondances, actionLibelle, onAction, desactiver }) {
+  return (
+    <ul className="choix-pegase__liste">
+      {correspondances.map((fiche) => (
+        <li key={fiche.id} className="choix-pegase__fiche">
+          <div>
+            <strong>
+              {fiche.nom} {fiche.prenom}
+            </strong>
+            <span>
+              Né(e) le {formaterNaissance(fiche.dateNaissance)} · Agence : {fiche.agence ?? 'non renseignée'} · Identifiant Pégase : {fiche.id}
+            </span>
+            <span className="choix-pegase__motif">{fiche.motif}</span>
+          </div>
+          <button type="button" onClick={() => onAction(fiche)} disabled={desactiver}>
+            {actionLibelle}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 // Fenêtre ouverte à la validation d'une nouvelle embauche quand le serveur a trouvé une fiche identique dans
 // Pégase (`pegase_correspondance`) ou n'a pas pu vérifier (`pegase_indisponible`). « Annuler » : la demande

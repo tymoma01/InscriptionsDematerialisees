@@ -78,20 +78,6 @@ export async function validerDemande(demandeId, version, choixPegase) {
   await api.patch(`/dpae/${demandeId}/valider`, choixPegase ? { version, choixPegase } : { version });
 }
 
-// Vérification dans Pégase depuis le formulaire (lecture seule, jamais bloquante) : renvoie
-// { verificationId, resultat: 'aucun' | 'trouve' | 'indisponible', correspondances, libelleBase, dateVerification }.
-// `demandeId` seulement en modification ; aucun NIR n'est renvoyé.
-export async function verifierSalarieDansPegase({ salarieNom, salariePrenom, candidatId, division, demandeId }) {
-  const { data } = await api.post('/dpae/pegase/verifier', {
-    salarieNom,
-    salariePrenom,
-    candidatId: candidatId || undefined,
-    division: division || undefined,
-    demandeId: demandeId || undefined,
-  });
-  return data;
-}
-
 // Relance de la création du salarié dans Pégase après un échec : le serveur répond tout de suite
 // (202), le résultat apparaît ensuite sur la fiche (champ `pegase`).
 export async function relancerEnvoiPegase(demandeId) {

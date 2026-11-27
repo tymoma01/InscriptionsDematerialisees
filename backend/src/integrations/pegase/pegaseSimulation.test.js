@@ -61,12 +61,18 @@ test('client simulé : aucune requête réelle ni jeton, salariés fictifs par b
   assert.equal(fetchMock.mock.calls.length, 0);
 });
 
+const enregistrees = [];
 // Vérification de bout en bout avec le client simulé (seules la base et le journal sont simulés).
 function preparerVerification(t) {
   t.mock.method(db, 'obtenirKnex', async () => ({ transaction: async (rappel) => rappel({}) }));
   t.mock.method(demandeDpaeRepository, 'trouverDemandeParId', async () => null);
+  enregistrees.length = 0;
   t.mock.method(pegaseSalarieRepository, 'trouverSuivi', async () => null);
-  t.mock.method(pegaseVerificationRepository, 'enregistrerVerification', async () => ({ id: 1, date_verification: new Date() }));
+  t.mock.method(pegaseVerificationRepository, 'enregistrerVerification', async (_bd, ligne) => {
+    enregistrees.push(ligne);
+    return { id: 1, date_verification: new Date() };
+  });
+  t.mock.method(pegaseVerificationRepository, 'trouverDerniereVerification', async () => null);
   t.mock.method(notesDemandeDpaeRepository, 'ajouterNote', async () => 1);
   t.mock.method(journalAudit, 'enregistrerAction', async () => {});
 }
@@ -75,8 +81,19 @@ const ENTITE = {
   pegase_actif: true,
   pegase_config: { bases: { hotellerie: { secret: 'pegase-token', agence: '1', code_type_document: 'DS1' }, tertiaire: { secret: 'pegase-token-tertiaire', agence: '1', code_type_document: 'AGE' } } },
 };
-const verifier = (nom, prenom, division = 'hotellerie') =>
-  pegaseVerificationService.verifierDepuisFormulaire(ENTITE, { utilisateurId: 5, adresseIp: 'x', nom, prenom, candidatId: null, division });
+// Vérification de validation : le résultat est lu dans l'enregistrement conservé (résultat, base, fiches).
+const verifier = async (nom, prenom, division = 'hotellerie') => {
+  const demande = { id: 42, version: 1, statut: 'envoyee', type_demande: 'nouvelle_embauche', salarie_deja_employe: false, salarie_nom: nom, salarie_prenom: prenom, candidat_id: null, division };
+  demandeDpaeRepository.trouverDemandeParId.mock.mockImplementation(async () => demande);
+  enregistrees.length = 0;
+  try {
+    await pegaseVerificationService.preparerValidation(ENTITE, 42, { version: 1, utilisateurId: 5, adresseIp: 'x' });
+  } catch (erreur) {
+    if (!(erreur instanceof pegaseVerificationService.ErreurChoixPegaseRequis)) throw erreur;
+  }
+  const { resultat, base, correspondances } = enregistrees[0];
+  return { resultat, base, correspondances };
+};
 
 test('scénarios à l’écran : aucun salarié, salarié trouvé, fiche « # F/VDC … » + homonyme, indisponible, base Tertiaire', async (t) => {
   preparerVerification(t);
