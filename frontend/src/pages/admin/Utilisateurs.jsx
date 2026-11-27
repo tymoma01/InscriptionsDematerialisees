@@ -172,7 +172,9 @@ export default function Utilisateurs() {
           return false;
         }
       }
-      if (roleFiltre && u.role_code !== roleFiltre) return false;
+      if (roleFiltre && u.role_code !== roleFiltre && !(u.roles_supplementaires ?? []).some((role) => role.code === roleFiltre)) {
+        return false;
+      }
       if (statutCompteFiltre) {
         const statutCode = u.actif ? 'actif' : 'desactive';
         if (statutCode !== statutCompteFiltre) return false;
@@ -347,7 +349,17 @@ export default function Utilisateurs() {
                     </td>
                     <td className="table-utilisateurs__colonne-telephone">{u.telephone || '-'}</td>
                     <td className="table-utilisateurs__colonne-role_libelle">
-                      <StatutBadge libelle={u.role_libelle} variante={varianteRole(u.role_code)} />
+                      <div className="table-utilisateurs__roles">
+                        <StatutBadge libelle={u.role_libelle} variante={varianteRole(u.role_code)} />
+                        {(u.roles_supplementaires ?? []).map((role) => (
+                          <StatutBadge
+                            key={role.code}
+                            libelle={`+ ${role.libelle}`}
+                            variante={varianteRole(role.code)}
+                            title="Rôle supplémentaire : ses droits s'ajoutent à ceux du rôle principal"
+                          />
+                        ))}
+                      </div>
                     </td>
                     <td className="table-utilisateurs__colonne-actif">
                       <StatutBadge libelle={u.actif ? 'Actif' : 'Désactivé'} variante={u.actif ? 'succes' : 'echec'} />
@@ -387,6 +399,7 @@ export default function Utilisateurs() {
 }
 
 const MOT_DE_PASSE_MIN = 8;
+const ROLE_ADMIN = 'admin';
 
 // Formulaire de création/édition — un seul composant pour les deux, `utilisateur` vaut null en
 // création. L'email n'est jamais modifiable en édition (désactivé, voir input ci-dessous) : le
@@ -411,6 +424,17 @@ function FormulaireUtilisateur({ utilisateur, roles, onTermine, onAnnuler }) {
   const [email, setEmail] = useState(utilisateur?.email ?? '');
   const [telephone, setTelephone] = useState(utilisateur?.telephone ?? '');
   const [roleCode, setRoleCode] = useState(utilisateur?.role_code ?? roles[0]?.code ?? '');
+  const [rolesSupplementaires, setRolesSupplementaires] = useState(
+    (utilisateur?.roles_supplementaires ?? []).map((role) => role.code),
+  );
+  // L'Admin a déjà tous les droits : il ne reçoit ni ne s'ajoute comme rôle supplémentaire (le serveur
+  // le refuse aussi). Le rôle principal n'est jamais proposé (ni envoyé) comme rôle supplémentaire.
+  const compteAdmin = roleCode === ROLE_ADMIN;
+  const rolesSupplementairesEnvoyes = compteAdmin ? [] : rolesSupplementaires.filter((code) => code !== roleCode);
+  const basculerRoleSupplementaire = (code) =>
+    setRolesSupplementaires((precedents) =>
+      precedents.includes(code) ? precedents.filter((c) => c !== code) : [...precedents, code],
+    );
   const [motDePasse, setMotDePasse] = useState('');
   const [envoiEnCours, setEnvoiEnCours] = useState(false);
   const [erreur, setErreur] = useState(null);
@@ -421,11 +445,19 @@ function FormulaireUtilisateur({ utilisateur, roles, onTermine, onAnnuler }) {
     setErreur(null);
     try {
       if (modeEdition) {
-        const donnees = { nom, prenom, telephone, roleCode };
+        const donnees = { nom, prenom, telephone, roleCode, rolesSupplementaires: rolesSupplementairesEnvoyes };
         if (motDePasse) donnees.motDePasse = motDePasse;
         await mettreAJourUtilisateur(utilisateur.id, donnees);
       } else {
-        await creerUtilisateur({ nom, prenom, email, telephone, motDePasse, roleCode });
+        await creerUtilisateur({
+          nom,
+          prenom,
+          email,
+          telephone,
+          motDePasse,
+          roleCode,
+          rolesSupplementaires: rolesSupplementairesEnvoyes,
+        });
       }
       onTermine();
     } catch (erreur) {
@@ -482,6 +514,29 @@ function FormulaireUtilisateur({ utilisateur, roles, onTermine, onAnnuler }) {
           </select>
         </label>
       </div>
+
+      {!compteAdmin && (
+        <fieldset className="formulaire-utilisateur__roles-supplementaires">
+          <legend>Rôles supplémentaires (optionnel)</legend>
+          <p className="formulaire-utilisateur__aide">
+            L&apos;utilisateur cumule les droits et les onglets de son rôle principal et de ces rôles.
+          </p>
+          <div className="formulaire-utilisateur__cases">
+            {roles
+              .filter((role) => role.code !== roleCode && role.code !== ROLE_ADMIN)
+              .map((role) => (
+                <label key={role.code} className="formulaire-utilisateur__case">
+                  <input
+                    type="checkbox"
+                    checked={rolesSupplementaires.includes(role.code)}
+                    onChange={() => basculerRoleSupplementaire(role.code)}
+                  />
+                  <span>{role.libelle}</span>
+                </label>
+              ))}
+          </div>
+        </fieldset>
+      )}
 
       <label>
         <span>Téléphone (optionnel)</span>

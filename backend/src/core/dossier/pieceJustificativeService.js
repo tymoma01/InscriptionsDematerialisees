@@ -7,6 +7,7 @@ const pieceJustificativeRepository = require('./pieceJustificativeRepository');
 const dossierRepository = require('./dossierRepository');
 const workflowEngine = require('../workflow/workflowEngine');
 const { ROLES } = require('../auth/rbac');
+const { listeDeRoles } = require('../auth/permissions');
 
 // Erreur métier distincte d'une Error générique (500 opaque) : pieces.routes.js la traduit en 400
 // avec un message directement affichable à l'agent — même principe que ErreurCreneauPris dans
@@ -123,7 +124,7 @@ async function uploaderPieceJustificative(entite, { dossierId, typePieceCode, no
   // signature de la charte, il n'existe simplement encore aucun dossier "à débloquer", peu importe
   // le rôle). Les autres rôles (Accueil/Coordination, Recruteur) gardent leurs règles actuelles
   // inchangées.
-  if (roleCode !== ROLES.ADMIN && !STATUTS_UPLOAD_AUTORISES.includes(dossier.statut_code)) {
+  if (!listeDeRoles(roleCode).includes(ROLES.ADMIN) && !STATUTS_UPLOAD_AUTORISES.includes(dossier.statut_code)) {
     if (STATUTS_AJOUT_PIECE_MANQUANTE_EXCLUS.includes(dossier.statut_code)) {
       throw new ErreurPieceJustificativeInvalide(
         `Impossible d'ajouter une pièce justificative : le dossier "${dossierId}" est au statut "${dossier.statut_libelle}" ` +
@@ -364,7 +365,7 @@ async function supprimerPieceJustificative(entite, pieceId, roleCode) {
   }
 
   const dossier = await dossierRepository.trouverDossierAvecStatutParId(bd, entite.id, piece.dossier_id);
-  if (roleCode !== ROLES.ADMIN && !STATUTS_SUPPRESSION_AUTORISES.includes(dossier.statut_code)) {
+  if (!listeDeRoles(roleCode).includes(ROLES.ADMIN) && !STATUTS_SUPPRESSION_AUTORISES.includes(dossier.statut_code)) {
     throw new ErreurPieceJustificativeInvalide(
       `Impossible de supprimer cette pièce justificative : le dossier est au statut "${dossier.statut_libelle}" ` +
         `(attendu : en attente de pièces).`,

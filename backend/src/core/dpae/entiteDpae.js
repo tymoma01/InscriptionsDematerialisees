@@ -4,6 +4,7 @@
 // rôle sans entité (Admin, RH) voit et traite les deux.
 
 const { ENTITES, ENTITE_DPAE_PAR_ROLE, PLANNING_PAR_ENTITE } = require('../auth/rbac');
+const { listeDeRoles, rolesAvecPermission } = require('../auth/permissions');
 
 const DIVISION_TERTIAIRE = 'tertiaire';
 
@@ -23,19 +24,25 @@ function entiteDeLaDemande(demande) {
   return entiteDeLaDivision(demande?.division);
 }
 
-// Entité à laquelle le rôle est limité, ou null (aucune limite).
-function entiteDuRole(roleCode) {
-  return ENTITE_DPAE_PAR_ROLE[roleCode] ?? null;
+// Entité à laquelle un rôle — ou la liste des rôles d'un utilisateur — est limité, ou null (aucune
+// limite). Plusieurs rôles : seuls comptent ceux qui ont la permission `cle` (l'accès en question) ;
+// l'union de leurs entités s'applique, donc un rôle sans limite ou deux entités différentes = null.
+function entiteDuRole(roles, cle = 'dpaeConsultation') {
+  const codes = listeDeRoles(roles);
+  const concernes = rolesAvecPermission(codes, cle);
+  const entites = new Set((concernes.length > 0 ? concernes : codes).map((code) => ENTITE_DPAE_PAR_ROLE[code] ?? null));
+  if (entites.size !== 1) return null;
+  return [...entites][0];
 }
 
-function demandeDansLePerimetre(roleCode, demande) {
-  const entiteRole = entiteDuRole(roleCode);
+function demandeDansLePerimetre(roles, demande) {
+  const entiteRole = entiteDuRole(roles);
   return entiteRole === null || entiteRole === entiteDeLaDemande(demande);
 }
 
 // Message clair du refus d'accès à une demande d'une autre entité ; null si l'accès est dans le périmètre.
-function messageRefusEntite(roleCode, demande) {
-  if (demandeDansLePerimetre(roleCode, demande)) return null;
+function messageRefusEntite(roles, demande) {
+  if (demandeDansLePerimetre(roles, demande)) return null;
   const entite = entiteDeLaDemande(demande);
   return `Cette demande concerne l'entité ${LIBELLE_ENTITE[entite]} : elle est traitée par le ${TRAITEMENT_PAR_ENTITE[entite]}.`;
 }

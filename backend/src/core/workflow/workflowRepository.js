@@ -31,10 +31,12 @@ function trouverTransition(bd, entiteId, statutOrigineId, codeAction) {
 // Un rôle est autorisé sur une transition s'il existe une ligne `transition_roles` pour ce
 // couple (migration 006) — table jusqu'ici non exploitée (voir workflowEngine.js pour la
 // politique "fail closed" appliquée quand aucune ligne n'existe pour une transition donnée).
-async function transitionAutoriseePourRole(bd, transitionId, roleCode) {
+// `roles` : un code ou la liste des rôles de l'utilisateur (autorisé si l'un d'eux l'est).
+async function transitionAutoriseePourRole(bd, transitionId, roles) {
   const ligne = await bd('transition_roles')
     .join('roles', 'roles.id', 'transition_roles.role_id')
-    .where({ 'transition_roles.transition_id': transitionId, 'roles.code': roleCode })
+    .where({ 'transition_roles.transition_id': transitionId })
+    .whereIn('roles.code', [].concat(roles))
     .first();
   return Boolean(ligne);
 }
@@ -44,7 +46,8 @@ async function transitionAutoriseePourRole(bd, transitionId, roleCode) {
 // actions proposer sans coder de code_action en dur (voir Modularité, CLAUDE.md). Une transition
 // sans ligne transition_roles n'apparaît pour aucun rôle (fail closed, cohérent avec
 // transitionAutoriseePourRole).
-function listerTransitionsAutoriseesDepuisStatut(bd, entiteId, statutOrigineId, roleCode) {
+// Plusieurs rôles : une transition autorisée pour plusieurs d'entre eux n'apparaît qu'une fois (distinct).
+function listerTransitionsAutoriseesDepuisStatut(bd, entiteId, statutOrigineId, roles) {
   return bd('transitions_statut')
     .join('statuts', 'statuts.id', 'transitions_statut.statut_destination_id')
     .join('transition_roles', 'transition_roles.transition_id', 'transitions_statut.id')
@@ -52,9 +55,9 @@ function listerTransitionsAutoriseesDepuisStatut(bd, entiteId, statutOrigineId, 
     .where({
       'transitions_statut.entite_id': entiteId,
       'transitions_statut.statut_origine_id': statutOrigineId,
-      'roles.code': roleCode,
     })
-    .select(
+    .whereIn('roles.code', [].concat(roles))
+    .distinct(
       'transitions_statut.id',
       'transitions_statut.code_action',
       'transitions_statut.motif_requis',

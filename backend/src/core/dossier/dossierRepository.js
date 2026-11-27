@@ -445,10 +445,7 @@ function listerDossiers(bd, entiteId, { statutCode, dispoDebut, perimetre = null
     )
     .orderBy('dossiers.date_maj', 'desc');
 
-  if (perimetre) {
-    perimetreDossiers.restreindreAuxStatutsDuPerimetre(requete, bd, perimetre);
-    requete.whereRaw("bloc_disponibilites.donnees ->> 'typePoste' = ?", [perimetre.typePoste]);
-  }
+  perimetreDossiers.restreindreAuPerimetre(requete, bd, perimetre);
   if (statutCode) {
     requete.andWhere('statuts.code', statutCode);
   }

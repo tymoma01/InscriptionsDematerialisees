@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { rolesDe } = require('../../core/auth/permissions');
 const { z } = require('zod');
 const rendezvousService = require('../../core/rendezvous/rendezvousService');
 const {
@@ -213,7 +214,7 @@ router.post('/avec-transitions', requirePermission('gestionRendezvous'), async (
       notePlanification,
       transitions,
       utilisateurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
     });
 
     const bd = await obtenirKnex();
@@ -321,7 +322,7 @@ router.patch('/:rendezvousId', requirePermission('gestionRendezvous'), async (re
       motifPrecisionRendezvous: motifPrecision,
       transitions,
       utilisateurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
     });
     const rendezvous = resultat.rendezvous;
 

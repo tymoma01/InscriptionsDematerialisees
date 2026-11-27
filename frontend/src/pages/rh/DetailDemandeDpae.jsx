@@ -44,7 +44,7 @@ import {
   ajouterNoteDemande,
 } from '../../services/dpaeService';
 import { useSession } from '../../core/auth/useSession';
-import { peut } from '../../core/auth/permissions';
+import { peut, rolesDe } from '../../core/auth/permissions';
 import BoutonBlacklister from '../../core/dossier/BoutonBlacklister';
 import './DetailDemandeDpae.css';
 
@@ -132,7 +132,7 @@ export default function DetailDemandeDpae() {
   const peutTraiter = peut(utilisateur, 'dpaeTraitementRh');
   const peutValiderPlanning = peut(utilisateur, 'dpaeValidationPlanning');
   // Retour vers la liste d'où l'on vient selon le rôle : file RH pour la RH, suivi pour les autres.
-  const cheminListe = utilisateur?.roleCode === 'rh' ? '/rh/dpae' : '/coordination/dpae/suivi';
+  const cheminListe = utilisateur?.roleCode === 'rh' && rolesDe(utilisateur).length === 1 ? '/rh/dpae' : '/coordination/dpae/suivi';
   const navigate = useNavigate();
   // Message de confirmation transmis par le formulaire de modification après l'enregistrement.
   const confirmation = useLocation().state?.confirmation;

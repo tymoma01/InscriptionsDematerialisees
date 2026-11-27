@@ -6,6 +6,8 @@
 // 'annule'), et n'ayant pas déjà reçu de rappel — le NOT EXISTS sur `relances.rendezvous_id`
 // (migration 029) est ce qui empêche un double envoi d'un run à l'autre du job de rappel (CLAUDE.md,
 // besoin Accueil/Coordination "ne pas relancer en double", ici appliqué au rappel automatique).
+const { colonneRoleEvaluateur } = require('../auth/utilisateurRepository');
+
 function listerRendezvousARappeler(bd, entiteId, { fenetreHeures }) {
   return bd('rendezvous')
     .join('dossiers', 'dossiers.id', 'rendezvous.dossier_id')
@@ -635,7 +637,7 @@ function listerRendezvousActifsAvecEvenementOutlook(bd, entiteId) {
       'candidats.nom as candidat_nom',
       'utilisateurs.prenom as formateur_prenom',
       'utilisateurs.nom as formateur_nom',
-      'roles.code as formateur_role_code',
+      colonneRoleEvaluateur(bd, 'formateur_role_code'),
     );
 }
 
@@ -809,7 +811,7 @@ function listerRendezvousParLieu(bd, entiteId, lieuId) {
       'utilisateurs.prenom as formateur_prenom',
       'utilisateurs.nom as formateur_nom',
       'utilisateurs.email as formateur_email',
-      'roles.code as formateur_role_code',
+      colonneRoleEvaluateur(bd, 'formateur_role_code'),
     )
     .orderBy('rendezvous.date_heure', 'asc');
 }

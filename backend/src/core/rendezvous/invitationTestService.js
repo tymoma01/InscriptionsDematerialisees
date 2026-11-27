@@ -1,6 +1,7 @@
 const db = require('../../db/knex');
 const dossierRepository = require('../dossier/dossierRepository');
 const utilisateurRepository = require('../auth/utilisateurRepository');
+const { avecRoleEvaluateur, secteurDuDossier } = require('./roleEvaluateur');
 const lieuRepository = require('../lieux/lieuRepository');
 const notificationFactory = require('../../integrations/notifications/notificationFactory');
 const { genererIcsInvitationTest, composerAdresseCourte, DUREE_TEST_MINUTES, LIEU_TEST_ACCECIT } = require('../../integrations/notifications/generateurIcs');
@@ -265,7 +266,7 @@ async function envoyerInvitationTest(entite, rendezvous) {
   // participant, voir genererIcsInvitationTest. lieuTrouve : null si aucun lieu précisé
   // (rendezvous.lieu_id nullable, voir migration 045) — repli sur LIEU_TEST_ACCECIT juste
   // en dessous.
-  const [dossier, coordonnees, formateur, lieuTrouve] = await Promise.all([
+  const [dossier, coordonnees, formateurTrouve, lieuTrouve] = await Promise.all([
     dossierRepository.trouverDossierAvecStatutParId(bd, entite.id, rendezvous.dossier_id),
     dossierRepository.trouverCoordonneesCandidat(bd, rendezvous.dossier_id),
     rendezvous.formateur_id
@@ -273,6 +274,7 @@ async function envoyerInvitationTest(entite, rendezvous) {
       : null,
     rendezvous.lieu_id ? lieuRepository.trouverLieuParId(bd, entite.id, rendezvous.lieu_id) : null,
   ]);
+  const formateur = avecRoleEvaluateur(formateurTrouve, secteurDuDossier(dossier)) ?? formateurTrouve;
 
   // Résolu une seule fois ici, réutilisé pour les trois usages ci-dessous (.ics, SMS, email) —
   // plutôt que trois lookups séparés (voir infos.lieuAdresse/lieuMetroAcces/lieuInstructions,

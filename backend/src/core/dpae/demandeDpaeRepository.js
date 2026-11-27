@@ -3,6 +3,7 @@
 
 const { STATUT_INITIAL, STATUT_EN_ATTENTE, STATUT_CLASSEE_SANS_SUITE, STATUTS_AVANT_RH } = require('./statutsDpae');
 const { colonnesDepuisDonnees } = require('./champsDemandeDpae');
+const { filtrerParRoles, colonneRolesCodes } = require('../auth/utilisateurRepository');
 
 const COLONNES_DEMANDE = [
   'demandes_dpae.id',
@@ -286,11 +287,13 @@ function modifierDemande(trx, id, { statutDepart, version, statutArrivee, donnee
     });
 }
 
-// Identifiants des comptes actifs d'un rôle dans l'entité (destinataires d'une notification).
+// Identifiants des comptes actifs d'un rôle dans l'entité (destinataires d'une notification), qu'il soit
+// leur rôle principal ou supplémentaire.
 async function listerIdsUtilisateursActifsParRole(trx, entiteId, roleCode) {
   const lignes = await trx('utilisateurs')
     .join('roles', 'roles.id', 'utilisateurs.role_id')
-    .where({ 'utilisateurs.entite_id': entiteId, 'utilisateurs.actif': true, 'roles.code': roleCode })
+    .where({ 'utilisateurs.entite_id': entiteId, 'utilisateurs.actif': true })
+    .modify((requete) => filtrerParRoles(requete, [roleCode]))
     .select('utilisateurs.id');
   return lignes.map((ligne) => ligne.id);
 }
@@ -300,7 +303,7 @@ function trouverUtilisateurAvecRole(trx, entiteId, utilisateurId) {
   return trx('utilisateurs')
     .join('roles', 'roles.id', 'utilisateurs.role_id')
     .where({ 'utilisateurs.entite_id': entiteId, 'utilisateurs.id': utilisateurId })
-    .select('utilisateurs.id', 'utilisateurs.prenom', 'utilisateurs.nom', 'utilisateurs.actif', 'roles.code as role_code', 'roles.libelle as role_libelle')
+    .select('utilisateurs.id', 'utilisateurs.prenom', 'utilisateurs.nom', 'utilisateurs.actif', 'roles.code as role_code', 'roles.libelle as role_libelle', colonneRolesCodes(trx))
     .first();
 }
 

@@ -7,7 +7,7 @@ const { requireAuth } = require('../middlewares/auth.middleware');
 const { requirePermission } = require('../middlewares/rbac.middleware');
 const entiteDpae = require('../../core/dpae/entiteDpae');
 const { ENTITES } = require('../../core/auth/rbac');
-const { aPermission } = require('../../core/auth/permissions');
+const { aPermission, rolesDe } = require('../../core/auth/permissions');
 
 // Monté sur '/api/sites-affectation' (voir app.js) — référentiel des sites d'affectation des
 // demandes DPAE (migration 069). Lecture ET ajout réservés aux rôles qui peuvent créer une DPAE
@@ -38,7 +38,7 @@ function repondreErreurValidation(res, erreurZod) {
 // Secteur des sites visés par l'appelant : celui de son rôle (Tertiaire : sites du Tertiaire, Hôtellerie :
 // liste historique) ; l'Admin choisit avec ?secteur=tertiaire (Hôtellerie par défaut).
 function secteurDeLaRequete(req) {
-  const entiteRole = entiteDpae.entiteDuRole(req.utilisateur.roleCode);
+  const entiteRole = entiteDpae.entiteDuRole(rolesDe(req.utilisateur), 'dpaeCreation');
   if (entiteRole) return entiteRole === ENTITES.TERTIAIRE ? 'tertiaire' : 'hotellerie';
   return req.query.secteur === 'tertiaire' ? 'tertiaire' : 'hotellerie';
 }
@@ -140,7 +140,7 @@ router.post('/', async (req, res, next) => {
 // ou très proche d'un autre site : 409. Tracé (auteur, date, ancien et nouveau nom).
 router.patch('/:id', async (req, res, next) => {
   try {
-    if (!aPermission(req.utilisateur.roleCode, 'gestionSitesTertiaire')) {
+    if (!aPermission(rolesDe(req.utilisateur), 'gestionSitesTertiaire')) {
       return res.status(403).json({ erreur: 'Seuls le Planning Tertiaire et l’Admin peuvent renommer un site.' });
     }
     const id = idSchema.parse(req.params.id);

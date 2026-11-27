@@ -60,7 +60,8 @@ export default function Indicateurs() {
   const [typePoste, setTypePoste] = useState(''); // '' = toutes (Hôtellerie + Tertiaire)
   // Inspecteur Hôtellerie : indicateurs limités à l'Hôtellerie — imposé côté serveur
   // (statistiques.routes.js), reflété ici (Entité figée sur Hôtellerie, sélecteur masqué).
-  const estInspecteurHotellerie = utilisateur?.roleCode === ROLE_INSPECTEUR_HOTELLERIE;
+  // Périmètre de l'Inspecteur appliqué seul (un autre rôle du compte l'élargit, voir rolePerimetre).
+  const estInspecteurHotellerie = utilisateur?.rolePerimetre === ROLE_INSPECTEUR_HOTELLERIE;
   // Secteur imposé par le serveur au rôle (Hôtellerie pour l'Inspecteur Hôtellerie, Tertiaire pour le Planning
   // Tertiaire) : Entité figée, sélecteur masqué.
   const secteurImpose = estInspecteurHotellerie ? 'hotel' : (utilisateur?.secteurImpose ?? null);

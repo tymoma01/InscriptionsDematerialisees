@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { rolesDe } = require('../../core/auth/permissions');
 const { z } = require('zod');
 const evaluationEngine = require('../../core/evaluation/evaluationEngine');
 const { ErreurInformationsPiecesNonConfirmees } = require('../../core/dossier/informationsPiecesService');
@@ -94,7 +95,7 @@ router.get('/questionnaire', async (req, res, next) => {
     const questions = await evaluationEngine.listerQuestionnaire(req.entite, {
       rendezvousId,
       formateurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
       posteCode,
     });
     res.json(questions);
@@ -116,7 +117,7 @@ router.get('/a-faire', async (req, res, next) => {
     const rendezvous = await evaluationEngine.listerRendezvousAEvaluer(
       req.entite,
       req.utilisateur.id,
-      req.utilisateur.roleCode,
+      rolesDe(req.utilisateur),
       lireFiltresAdmin(req),
     );
     res.json(rendezvous);
@@ -138,7 +139,7 @@ router.post('/:rendezvousId/presence', async (req, res, next) => {
     const rendezvous = await evaluationEngine.marquerPresenceConfirmee(req.entite, {
       rendezvousId,
       formateurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
     });
 
     const bd = await obtenirKnex();
@@ -189,7 +190,7 @@ router.get('/historique', async (req, res, next) => {
     const historique = await evaluationEngine.listerHistorique(
       req.entite,
       req.utilisateur.id,
-      req.utilisateur.roleCode,
+      rolesDe(req.utilisateur),
       creneau.length > 0 ? creneau : null,
       { ...lireFiltresAdmin(req), jours: jours.length > 0 ? jours : null },
     );
@@ -212,7 +213,7 @@ router.get('/historique/creneaux', async (req, res, next) => {
     const creneaux = await evaluationEngine.listerCreneauxDisponibles(
       req.entite,
       req.utilisateur.id,
-      req.utilisateur.roleCode,
+      rolesDe(req.utilisateur),
       lireFiltresAdmin(req),
     );
     res.json(creneaux);
@@ -232,7 +233,7 @@ router.get('/historique/:id', async (req, res, next) => {
     const detail = await evaluationEngine.obtenirDetailEvaluation(req.entite, {
       evaluationId,
       formateurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
     });
     res.json(detail);
   } catch (erreur) {
@@ -250,7 +251,7 @@ router.post('/', async (req, res, next) => {
     const resultat = await evaluationEngine.enregistrerEvaluation(req.entite, {
       rendezvousId,
       formateurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
       resultatGlobal,
       orientation,
       commentaire,

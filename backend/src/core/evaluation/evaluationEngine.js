@@ -4,6 +4,7 @@ const rendezvousRepository = require('../rendezvous/rendezvousRepository');
 const evaluationRepository = require('./evaluationRepository');
 const workflowEngine = require('../workflow/workflowEngine');
 const { ROLES } = require('../auth/rbac');
+const { listeDeRoles } = require('../auth/permissions');
 const { envoyerEmailSiTransitionNonRetenu } = require('../dossier/notificationCandidatNonRetenuService');
 const smartOfService = require('../../integrations/smartof/smartOfService');
 
@@ -76,7 +77,8 @@ class ErreurParcoursEvaluation extends Error {
 function resoudreParcoursEvaluation({ typePosteDossier, roleCode }) {
   if (typePosteDossier === 'bureau') return 'tertiaire';
   if (typePosteDossier === 'hotel') return 'hotellerie';
-  return roleCode === ROLES.INSPECTEUR ? 'tertiaire' : 'hotellerie';
+  const roles = listeDeRoles(roleCode);
+  return roles.includes(ROLES.INSPECTEUR) && !roles.includes(ROLES.FORMATEUR) ? 'tertiaire' : 'hotellerie';
 }
 
 // Filtres (formateurId, typePoste) imposés par le rôle aux listes /a-faire, /historique et
@@ -92,9 +94,15 @@ function resoudreParcoursEvaluation({ typePosteDossier, roleCode }) {
 // `secteur`/`formateurIdDemande` ne sont JAMAIS lus pour un autre rôle que l'Admin — un Formateur
 // ou un Inspecteur qui les envoie n'obtient rien de plus qu'avant (la route ne les transmet déjà
 // que pour l'Admin ; double garde ici).
+// Plusieurs rôles (`roleCode` peut être la liste des rôles) : union. Formateur Hôtellerie + Formateur
+// Tertiaire : ses propres rendez-vous/évaluations OU tout le secteur bureau.
 function filtresEvaluationsParRole({ roleCode, utilisateurId, vue, secteur, formateurIdDemande }) {
-  if (roleCode === ROLES.INSPECTEUR) return { formateurId: null, typePoste: 'bureau' };
-  if (roleCode === ROLES.ADMIN) {
+  const roles = listeDeRoles(roleCode);
+  if (roles.includes(ROLES.INSPECTEUR) && roles.includes(ROLES.FORMATEUR)) {
+    return { formateurId: { id: utilisateurId, ouTypePoste: 'bureau' }, typePoste: null };
+  }
+  if (roles.includes(ROLES.INSPECTEUR)) return { formateurId: null, typePoste: 'bureau' };
+  if (roles.includes(ROLES.ADMIN)) {
     const typePoste = TYPE_POSTE_PAR_SECTEUR[secteur];
     if (typePoste) return { formateurId: formateurIdDemande ?? null, typePoste };
     return { formateurId: vue === 'a_faire' ? null : utilisateurId, typePoste: null };
@@ -206,10 +214,14 @@ function resoudreEtValiderReponses(questions, reponsesRecues) {
 // qu'une requête dédiée — d'où le passage à async/bd en paramètre. Formateur/Admin : aucun changement,
 // cette vérification ne s'exécute que dans la branche Inspecteur.
 async function verifierAssignationRendezvous(bd, rendezvous, formateurId, roleCode) {
-  if (rendezvous.formateur_id !== formateurId && roleCode !== ROLES.ADMIN && roleCode !== ROLES.INSPECTEUR) {
+  // Plusieurs rôles : union (un Formateur Hôtellerie traite son propre rendez-vous quel que soit le secteur).
+  const roles = listeDeRoles(roleCode);
+  if (roles.includes(ROLES.ADMIN)) return;
+  const estAssigne = rendezvous.formateur_id === formateurId;
+  if (!estAssigne && !roles.includes(ROLES.INSPECTEUR)) {
     throw new Error("Ce rendez-vous n'est pas assigné à ce formateur.");
   }
-  if (roleCode === ROLES.INSPECTEUR) {
+  if (roles.includes(ROLES.INSPECTEUR) && !(estAssigne && roles.includes(ROLES.FORMATEUR))) {
     const { typePoste } = await evaluationRepository.trouverPostesDossier(bd, rendezvous.dossier_id);
     if (typePoste === 'hotel') {
       throw new Error('Ce rendez-vous concerne le secteur Hôtel, réservé aux Formateurs Hôtellerie.');
@@ -539,7 +551,9 @@ async function enregistrerEvaluation(
     // (Inspecteur/bureau, décision utilisateur 2026-08-21 : hors périmètre pour l'instant, voir
     // smartOfService.js) ni pour invalider_test.
     if (codeActionFinal === CODE_ACTION_PAR_ORIENTATION.envoi_formation) {
-      await smartOfService.envoyerCandidatEnFormation(entite, { dossierId: rendezvous.dossier_id, roleCode });
+      // Formateur Hôtellerie en tête : l'envoi en formation relève du parcours Hôtellerie.
+      const rolesSmartOf = Array.isArray(roleCode) ? [...roleCode].sort((a, b) => (b === ROLES.FORMATEUR) - (a === ROLES.FORMATEUR)) : roleCode;
+      await smartOfService.envoyerCandidatEnFormation(entite, { dossierId: rendezvous.dossier_id, roleCode: rolesSmartOf });
     }
     return { evaluationId };
   });
@@ -642,10 +656,11 @@ async function obtenirDetailEvaluation(entite, { evaluationId, formateurId, role
     throw new Error(`Évaluation "${evaluationId}" introuvable pour l'entité « ${entite.code} ».`);
   }
   const estProprietaire = evaluation.formateur_id === formateurId;
-  if (!estProprietaire && roleCode !== ROLES.ADMIN && roleCode !== ROLES.INSPECTEUR) {
+  const roles = listeDeRoles(roleCode);
+  if (!estProprietaire && !roles.includes(ROLES.ADMIN) && !roles.includes(ROLES.INSPECTEUR)) {
     throw new Error("Cette évaluation n'appartient pas à ce formateur.");
   }
-  if (!estProprietaire && roleCode === ROLES.INSPECTEUR) {
+  if (!estProprietaire && !roles.includes(ROLES.ADMIN) && roles.includes(ROLES.INSPECTEUR)) {
     const { typePoste } = await evaluationRepository.trouverPostesDossier(bd, evaluation.dossier_id);
     if (typePoste === 'hotel') {
       throw new Error('Cette évaluation concerne le secteur Hôtel, réservé aux Formateurs Hôtellerie.');

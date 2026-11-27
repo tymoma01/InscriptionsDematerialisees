@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { rolesDe } = require('../../core/auth/permissions');
 const multer = require('multer');
 // archiver@8 est passé en ESM pur (package.json : "type": "module", plus d'export par défaut
 // callable) : require('archiver') ne renvoie donc plus une factory function comme sur les
@@ -128,7 +129,7 @@ router.post('/', requirePermission('gestionPieces'), upload.single('piece'), asy
       // Admin contourne la garde de statut sur le remplacement ("Reprendre") — voir
       // pieceJustificativeService.js pour la règle exacte, posée là-bas plutôt qu'ici pour rester
       // au même endroit que STATUTS_UPLOAD_AUTORISES qu'elle contourne.
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
     });
 
     const bd = await db.obtenirKnex();
@@ -359,7 +360,7 @@ router.delete('/:pieceId', requirePermission('gestionPieces'), async (req, res, 
 
     // Admin contourne la garde de statut (STATUTS_SUPPRESSION_AUTORISES) — voir
     // pieceJustificativeService.js pour la règle exacte.
-    await pieceJustificativeService.supprimerPieceJustificative(req.entite, pieceId, req.utilisateur.roleCode);
+    await pieceJustificativeService.supprimerPieceJustificative(req.entite, pieceId, rolesDe(req.utilisateur));
 
     const bd = await db.obtenirKnex();
     await journalAudit.enregistrerAction(bd, {

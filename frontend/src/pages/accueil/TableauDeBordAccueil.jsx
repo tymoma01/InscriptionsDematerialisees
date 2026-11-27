@@ -66,7 +66,7 @@ export default function TableauDeBordAccueil({ vue = null }) {
   // Inspecteur Hôtellerie : le serveur ne lui renvoie que les dossiers Hôtellerie de son périmètre ;
   // mêmes pastilles de statut que les autres rôles (compteurs à 0 hors périmètre), sans pastilles de
   // secteur ; aucune case à cocher (selectionMultipleDisponible faux).
-  const estInspecteurHotellerie = utilisateur?.roleCode === ROLE_INSPECTEUR_HOTELLERIE || vue === ROLE_INSPECTEUR_HOTELLERIE;
+  const estInspecteurHotellerie = utilisateur?.rolePerimetre === ROLE_INSPECTEUR_HOTELLERIE || vue === ROLE_INSPECTEUR_HOTELLERIE;
   // Secteur auquel le rôle est limité par le serveur (Inspecteur Hôtellerie : hôtel ; Planning Tertiaire :
   // bureau) : pas de pastille de secteur, métiers et créneaux de ce seul secteur.
   const secteurImpose = estInspecteurHotellerie ? 'hotel' : vue === ROLE_PLANNING_TERTIAIRE ? 'bureau' : (utilisateur?.secteurImpose ?? null);

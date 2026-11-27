@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { rolesDe } = require('../../core/auth/permissions');
 const utilisateurService = require('../../core/auth/utilisateurService');
 const { requireAuth } = require('../middlewares/auth.middleware');
 const { requirePermission } = require('../middlewares/rbac.middleware');
@@ -26,7 +27,7 @@ router.get('/', async (req, res, next) => {
   try {
     const formateurs = await utilisateurService.listerFormateursEtInspecteurs(req.entite);
     // Rôle limité au Tertiaire : seuls les formateurs du Tertiaire (code « inspecteur ») sont proposés.
-    const tertiaire = entiteDpae.entiteDuRole(req.utilisateur.roleCode) === ENTITES.TERTIAIRE;
+    const tertiaire = entiteDpae.entiteDuRole(rolesDe(req.utilisateur), 'lectureFormateurs') === ENTITES.TERTIAIRE;
     res.json(tertiaire ? formateurs.filter((formateur) => formateur.role_code === ROLES.INSPECTEUR) : formateurs);
   } catch (erreur) {
     next(erreur);

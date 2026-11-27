@@ -33,6 +33,8 @@ const creationSchema = z.object({
   // Le code de rôle n'est jamais figé ici : il vient de la table `roles` (globale, voir rbac.js)
   // — un code inconnu ou "systeme" est rejeté par utilisateurService, pas ici.
   roleCode: z.string().trim().min(1),
+  // Rôles vers lesquels le compte peut basculer en plus de son rôle principal (voir authService.changerRoleActif).
+  rolesSupplementaires: z.array(z.string().trim().min(1)).optional(),
 });
 
 const miseAJourSchema = z.object({
@@ -40,6 +42,7 @@ const miseAJourSchema = z.object({
   prenom: z.string().trim().min(1).optional(),
   telephone: telephoneSchema.optional(),
   roleCode: z.string().trim().min(1).optional(),
+  rolesSupplementaires: z.array(z.string().trim().min(1)).optional(),
   actif: z.boolean().optional(),
   // Optionnel : ne change le mot de passe que si explicitement fourni, sans quoi une simple
   // modification du rôle/nom obligerait à en resaisir un.
@@ -97,7 +100,7 @@ router.post('/', async (req, res, next) => {
       action: 'utilisateur_creation',
       tableCible: 'utilisateurs',
       cibleId: utilisateur.id,
-      donnees: { email: donnees.email, roleCode: donnees.roleCode },
+      donnees: { email: donnees.email, roleCode: donnees.roleCode, rolesSupplementaires: donnees.rolesSupplementaires ?? [] },
       adresseIp: req.ip,
     });
 

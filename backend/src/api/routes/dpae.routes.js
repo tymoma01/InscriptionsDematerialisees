@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { rolesDe } = require('../../core/auth/permissions');
 const { z } = require('zod');
 // archiver@8 : ESM pur, constructeur ZipArchive — même import que l'export ZIP des pièces
 // (pieces.routes.js, voir son commentaire).
@@ -276,8 +277,8 @@ function appliquerEchelon(entite, donnees) {
 // Entité d'une demande à la création : fixée par le rôle (Formateur Tertiaire et Planning Tertiaire : Tertiaire,
 // non modifiable), jamais celle d'une autre entité pour un rôle limité à l'Hôtellerie ; libre pour l'Admin.
 // Le client ne peut donc ni choisir ni contourner l'entité de son rôle.
-function appliquerEntiteDuRole(roleCode, donnees) {
-  const entiteRole = entiteDpae.entiteDuRole(roleCode);
+function appliquerEntiteDuRole(roles, donnees) {
+  const entiteRole = entiteDpae.entiteDuRole(roles, 'dpaeCreation');
   if (entiteRole === ENTITES.TERTIAIRE) return { ...donnees, division: entiteDpae.DIVISION_TERTIAIRE, divisionAutre: undefined };
   if (entiteRole === ENTITES.HOTELLERIE && donnees.division === entiteDpae.DIVISION_TERTIAIRE) {
     throw new z.ZodError([{ code: 'custom', path: ['division'], message: 'Votre rôle ne permet pas de créer une demande pour l’entité Tertiaire.' }]);
@@ -363,15 +364,15 @@ function repondreErreurValidation(res, erreurZod, messageClair = false) {
 }
 
 // Demande du Tertiaire (rôle limité au Tertiaire, ou Admin qui l'indique) : messages de validation clairs.
-const demandeDuTertiaire = (req) => entiteDpae.entiteDuRole(req.utilisateur.roleCode) === ENTITES.TERTIAIRE || req.body?.division === entiteDpae.DIVISION_TERTIAIRE;
+const demandeDuTertiaire = (req) => entiteDpae.entiteDuRole(rolesDe(req.utilisateur), 'dpaeCreation') === ENTITES.TERTIAIRE || req.body?.division === entiteDpae.DIVISION_TERTIAIRE;
 
 // POST /api/dpae — crée une demande (pas de brouillon, voir demandeDpaeService.creerEtEnvoyer) : un
 // Inspecteur Hôtellerie la soumet au Planning, les autres rôles l'envoient directement à la RH. utilisateurId toujours pris de la session, jamais du corps
 // de la requête — même principe que relances.routes.js.
 router.post('/', requirePermission('dpaeCreation'), async (req, res, next) => {
   try {
-    const donnees = appliquerEchelon(req.entite, normaliserDemande(demandeBodySchema.parse(appliquerEntiteDuRole(req.utilisateur.roleCode, req.body ?? {}))));
-    const demandeId = await demandeDpaeService.creerEtEnvoyer(req.entite, req.utilisateur.id, donnees, { roleCode: req.utilisateur.roleCode });
+    const donnees = appliquerEchelon(req.entite, normaliserDemande(demandeBodySchema.parse(appliquerEntiteDuRole(rolesDe(req.utilisateur), req.body ?? {}))));
+    const demandeId = await demandeDpaeService.creerEtEnvoyer(req.entite, req.utilisateur.id, donnees, { roleCode: rolesDe(req.utilisateur) });
 
     const bd = await obtenirKnex();
     await journalAudit.enregistrerAction(bd, {
@@ -406,7 +407,7 @@ router.get('/configuration', requirePermission('dpaeConsultation'), (req, res) =
     // textes et qualifications (catégories et échelons), tels que configurés pour l'entité.
     tertiaire: formulaireTertiaire.configurationTertiaire(req.entite),
     // Entité imposée au rôle (division non modifiable dans le formulaire) ; null = libre (Admin).
-    entiteImposee: entiteDpae.entiteDuRole(req.utilisateur.roleCode),
+    entiteImposee: entiteDpae.entiteDuRole(rolesDe(req.utilisateur)),
   });
 });
 
@@ -420,7 +421,7 @@ router.get('/suivi', requirePermission('dpaeConsultation'), async (req, res, nex
   try {
     const demandes = await demandeDpaeService.listerSuivi(req.entite, {
       utilisateurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
       perimetreDemande: req.query.perimetre,
     });
     res.json(demandes);
@@ -455,9 +456,9 @@ router.get('/tableau-de-bord', requirePermission('dpaeTableauDeBord'), async (re
     const filtres = filtresTableauDeBordSchema.parse(req.query);
     // La RH ne voit pas les demandes encore chez le Planning ni celles classées sans suite avant tout
     // envoi à la RH : exclues de tous les indicateurs.
-    const statutsExclus = demandeDpaeService.statutsMasquesPour(req.utilisateur.roleCode);
-    const masquerClasseesNonTransmises = demandeDpaeService.masqueClasseesNonTransmises(req.utilisateur.roleCode);
-    res.json(await tableauDeBordDpaeService.calculerTableauDeBord(req.entite, filtres, new Date(), null, { statutsExclus, masquerClasseesNonTransmises, entiteDpae: entiteDpae.entiteDuRole(req.utilisateur.roleCode) ?? filtres.entite ?? null }));
+    const statutsExclus = demandeDpaeService.statutsMasquesPour(rolesDe(req.utilisateur));
+    const masquerClasseesNonTransmises = demandeDpaeService.masqueClasseesNonTransmises(rolesDe(req.utilisateur));
+    res.json(await tableauDeBordDpaeService.calculerTableauDeBord(req.entite, filtres, new Date(), null, { statutsExclus, masquerClasseesNonTransmises, entiteDpae: entiteDpae.entiteDuRole(rolesDe(req.utilisateur), 'dpaeTableauDeBord') ?? filtres.entite ?? null }));
   } catch (erreur) {
     if (erreur instanceof z.ZodError) return repondreErreurValidation(res, erreur);
     if (erreur instanceof tableauDeBordDpaeService.ErreurFiltresTableauDeBord) {
@@ -501,7 +502,7 @@ router.post('/export-pdf', requirePermission('dpaeConsultation'), async (req, re
     }
 
     const demandes = await demandeDpaeService.obtenirDemandesPourExport(req.entite, demandeIds, {
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
       utilisateurId: req.utilisateur.id,
     });
 
@@ -552,7 +553,7 @@ router.post('/export-pdf', requirePermission('dpaeConsultation'), async (req, re
 // (dpaeValidationPlanning). Déclarée AVANT GET /:id.
 router.get('/a-valider', requirePermission('dpaeValidationPlanning'), async (req, res, next) => {
   try {
-    res.json(await demandeDpaeService.listerAValider(req.entite, { roleCode: req.utilisateur.roleCode }));
+    res.json(await demandeDpaeService.listerAValider(req.entite, { roleCode: rolesDe(req.utilisateur) }));
   } catch (erreur) {
     next(erreur);
   }
@@ -563,7 +564,7 @@ router.get('/a-valider', requirePermission('dpaeValidationPlanning'), async (req
 router.get('/', requirePermission('dpaeTraitementRh'), async (req, res, next) => {
   try {
     const statut = req.query.statut === 'tous' ? null : req.query.statut || statutsDpae.STATUT_INITIAL;
-    const demandes = await demandeDpaeService.listerPourRh(req.entite, statut, { roleCode: req.utilisateur.roleCode });
+    const demandes = await demandeDpaeService.listerPourRh(req.entite, statut, { roleCode: rolesDe(req.utilisateur) });
     res.json(demandes);
   } catch (erreur) {
     next(erreur);
@@ -579,8 +580,8 @@ router.get('/:id', requirePermission('dpaeConsultation'), async (req, res, next)
     const id = idPositifSchema.parse(req.params.id);
     const demande = await demandeDpaeService.obtenirDemande(req.entite, id);
 
-    demandeDpaeService.verifierEntiteAccessible(req.utilisateur.roleCode, demande);
-    if (!demandeDpaeService.peutConsulterDemande({ roleCode: req.utilisateur.roleCode, utilisateurId: req.utilisateur.id, demande })) {
+    demandeDpaeService.verifierEntiteAccessible(rolesDe(req.utilisateur), demande);
+    if (!demandeDpaeService.peutConsulterDemande({ roleCode: rolesDe(req.utilisateur), utilisateurId: req.utilisateur.id, demande })) {
       return res.status(403).json({ erreur: 'Rôle insuffisant pour cette action.' });
     }
 
@@ -607,8 +608,8 @@ router.post('/:id/pegase/relancer', requirePermission('dpaeRelancePegase'), asyn
   try {
     const id = idPositifSchema.parse(req.params.id);
     const demande = await demandeDpaeService.obtenirDemande(req.entite, id);
-    demandeDpaeService.verifierEntiteAccessible(req.utilisateur.roleCode, demande);
-    if (!demandeDpaeService.peutConsulterDemande({ roleCode: req.utilisateur.roleCode, utilisateurId: req.utilisateur.id, demande })) {
+    demandeDpaeService.verifierEntiteAccessible(rolesDe(req.utilisateur), demande);
+    if (!demandeDpaeService.peutConsulterDemande({ roleCode: rolesDe(req.utilisateur), utilisateurId: req.utilisateur.id, demande })) {
       return res.status(403).json({ erreur: 'Rôle insuffisant pour cette action.' });
     }
     const suivi = await pegaseSalarieService.suiviPourDemande(req.entite, demande);
@@ -638,8 +639,8 @@ router.get('/:id/pdf', requirePermission('dpaeConsultation'), async (req, res, n
     const id = idPositifSchema.parse(req.params.id);
     const demande = await demandeDpaeService.obtenirDemande(req.entite, id);
 
-    demandeDpaeService.verifierEntiteAccessible(req.utilisateur.roleCode, demande);
-    if (!demandeDpaeService.peutConsulterDemande({ roleCode: req.utilisateur.roleCode, utilisateurId: req.utilisateur.id, demande })) {
+    demandeDpaeService.verifierEntiteAccessible(rolesDe(req.utilisateur), demande);
+    if (!demandeDpaeService.peutConsulterDemande({ roleCode: rolesDe(req.utilisateur), utilisateurId: req.utilisateur.id, demande })) {
       return res.status(403).json({ erreur: 'Rôle insuffisant pour cette action.' });
     }
 
@@ -684,14 +685,14 @@ router.put('/:id', requirePermission(statutsDpae.permissionPourAction(statutsDpa
     const id = idPositifSchema.parse(req.params.id);
     const { version, noteModification, ...donnees } = appliquerEchelon(
       req.entite,
-      normaliserDemande(modificationBodySchema.parse(appliquerEntiteDuRole(req.utilisateur.roleCode, req.body ?? {}))),
+      normaliserDemande(modificationBodySchema.parse(appliquerEntiteDuRole(rolesDe(req.utilisateur), req.body ?? {}))),
     );
     const { statut, version: nouvelleVersion, noteEnregistree } = await demandeDpaeService.modifierDemande(req.entite, id, {
       donnees,
       version,
       noteModification,
       utilisateurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
       adresseIp: req.ip,
     });
     res.json({ statut, version: nouvelleVersion, noteEnregistree: Boolean(noteEnregistree) });
@@ -716,7 +717,7 @@ router.patch('/:id/valider', requirePermission(statutsDpae.permissionPourAction(
       utilisateurId: req.utilisateur.id,
       adresseIp: req.ip,
     });
-    await demandeDpaeService.valider(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: req.utilisateur.roleCode });
+    await demandeDpaeService.valider(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: rolesDe(req.utilisateur) });
     res.status(204).end();
   } catch (erreur) {
     if (erreur instanceof pegaseVerificationService.ErreurChoixPegaseRequis) {
@@ -742,7 +743,7 @@ router.patch(
     try {
       const id = idPositifSchema.parse(req.params.id);
       const { version } = validationBodySchema.parse(req.body);
-      await demandeDpaeService.transmettreALaRh(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: req.utilisateur.roleCode });
+      await demandeDpaeService.transmettreALaRh(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: rolesDe(req.utilisateur) });
       res.status(204).end();
     } catch (erreur) {
       if (!repondreErreurDecision(res, erreur)) next(erreur);
@@ -759,7 +760,7 @@ router.patch(
     try {
       const id = idPositifSchema.parse(req.params.id);
       const { version, motif } = renvoiBodySchema.parse(req.body);
-      await demandeDpaeService.renvoyerAInspecteur(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: req.utilisateur.roleCode, ...(motif === undefined ? {} : { motif }) });
+      await demandeDpaeService.renvoyerAInspecteur(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: rolesDe(req.utilisateur), ...(motif === undefined ? {} : { motif }) });
       res.status(204).end();
     } catch (erreur) {
       if (!repondreErreurDecision(res, erreur)) next(erreur);
@@ -778,7 +779,7 @@ router.patch(
     try {
       const id = idPositifSchema.parse(req.params.id);
       const { version } = validationBodySchema.parse(req.body);
-      await demandeDpaeService.classerSansSuite(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: req.utilisateur.roleCode });
+      await demandeDpaeService.classerSansSuite(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: rolesDe(req.utilisateur) });
       res.status(204).end();
     } catch (erreur) {
       if (!repondreErreurDecision(res, erreur)) next(erreur);
@@ -796,7 +797,7 @@ router.patch(
     try {
       const id = idPositifSchema.parse(req.params.id);
       const { version } = validationBodySchema.parse(req.body);
-      await demandeDpaeService.envoyerAuPlanning(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: req.utilisateur.roleCode });
+      await demandeDpaeService.envoyerAuPlanning(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: rolesDe(req.utilisateur) });
       res.status(204).end();
     } catch (erreur) {
       if (!repondreErreurDecision(res, erreur)) next(erreur);
@@ -814,7 +815,7 @@ router.patch(
     try {
       const id = idPositifSchema.parse(req.params.id);
       const { version } = validationBodySchema.parse(req.body);
-      await demandeDpaeService.retransmettreALaRh(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: req.utilisateur.roleCode });
+      await demandeDpaeService.retransmettreALaRh(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: rolesDe(req.utilisateur) });
       res.status(204).end();
     } catch (erreur) {
       if (!repondreErreurDecision(res, erreur)) next(erreur);
@@ -830,7 +831,7 @@ router.patch('/:id/reactiver', requirePermission(statutsDpae.permissionPourActio
   try {
     const id = idPositifSchema.parse(req.params.id);
     const { version } = validationBodySchema.parse(req.body);
-    await demandeDpaeService.reactiver(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: req.utilisateur.roleCode });
+    await demandeDpaeService.reactiver(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: rolesDe(req.utilisateur) });
     res.status(204).end();
   } catch (erreur) {
     if (!repondreErreurDecision(res, erreur)) next(erreur);
@@ -842,7 +843,7 @@ router.patch('/:id/rejeter', requirePermission(statutsDpae.permissionPourAction(
   try {
     const id = idPositifSchema.parse(req.params.id);
     const { version } = validationBodySchema.parse(req.body);
-    await demandeDpaeService.rejeter(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: req.utilisateur.roleCode });
+    await demandeDpaeService.rejeter(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: rolesDe(req.utilisateur) });
     res.status(204).end();
   } catch (erreur) {
     if (!repondreErreurDecision(res, erreur)) next(erreur);
@@ -858,7 +859,7 @@ router.patch(
     try {
       const id = idPositifSchema.parse(req.params.id);
       const { version } = validationBodySchema.parse(req.body);
-      await demandeDpaeService.mettreEnAttente(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: req.utilisateur.roleCode });
+      await demandeDpaeService.mettreEnAttente(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: rolesDe(req.utilisateur) });
       res.status(204).end();
     } catch (erreur) {
       if (!repondreErreurDecision(res, erreur)) next(erreur);
@@ -872,7 +873,7 @@ router.patch(
 router.get('/:id/notes', requirePermission('dpaeConsultation'), async (req, res, next) => {
   try {
     const id = idPositifSchema.parse(req.params.id);
-    res.json(await notesDemandeDpaeService.listerNotes(req.entite, id, { roleCode: req.utilisateur.roleCode, utilisateurId: req.utilisateur.id }));
+    res.json(await notesDemandeDpaeService.listerNotes(req.entite, id, { roleCode: rolesDe(req.utilisateur), utilisateurId: req.utilisateur.id }));
   } catch (erreur) {
     if (erreur instanceof demandeDpaeService.ErreurDemandeIntrouvable) {
       return res.status(404).json({ erreur: erreur.message });
@@ -899,7 +900,7 @@ router.post('/:id/notes', requirePermission('dpaeNotes'), async (req, res, next)
       demandeId: id,
       contenu,
       auteurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
     });
 
     const bd = await obtenirKnex();

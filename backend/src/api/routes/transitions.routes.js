@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { rolesDe } = require('../../core/auth/permissions');
 const { z } = require('zod');
 const workflowEngine = require('../../core/workflow/workflowEngine');
 const { cloturerRendezvousAvecTransition } = require('../../core/rendezvous/clotureRendezvousAvecTransitionService');
@@ -138,7 +139,7 @@ function repondreErreurValidation(res, erreurZod) {
 router.get('/', requirePermission('gestionTransitions'), async (req, res, next) => {
   try {
     const dossierId = idPositifSchema.parse(req.params.dossierId);
-    const transitions = await workflowEngine.listerTransitionsDisponibles(req.entite, dossierId, req.utilisateur.roleCode);
+    const transitions = await workflowEngine.listerTransitionsDisponibles(req.entite, dossierId, rolesDe(req.utilisateur));
     res.json(transitions);
   } catch (erreur) {
     if (erreur instanceof z.ZodError) return repondreErreurValidation(res, erreur);
@@ -183,7 +184,7 @@ router.post('/', requirePermission('gestionTransitions'), async (req, res, next)
           motifCodeRendezvous,
           transitions: [{ codeAction, motifCode, commentaire }],
           utilisateurId: req.utilisateur.id,
-          roleCode: req.utilisateur.roleCode,
+          roleCode: rolesDe(req.utilisateur),
         })
       : await workflowEngine.appliquerTransition(req.entite, {
           dossierId,
@@ -191,7 +192,7 @@ router.post('/', requirePermission('gestionTransitions'), async (req, res, next)
           motifCode,
           commentaire,
           utilisateurId: req.utilisateur.id,
-          roleCode: req.utilisateur.roleCode,
+          roleCode: rolesDe(req.utilisateur),
         });
 
     const bd = await obtenirKnex();
@@ -317,7 +318,7 @@ router.post('/forcer-statut', requirePermission('forcerStatut'), async (req, res
       commentaire,
       dateEmbauche,
       utilisateurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
     });
 
     const bd = await obtenirKnex();
@@ -339,7 +340,7 @@ router.post('/forcer-statut', requirePermission('forcerStatut'), async (req, res
         statutApres: resultat.statutApresCode,
         commentaire,
         dateEmbauche,
-        roleCode: req.utilisateur.roleCode,
+        roleCode: rolesDe(req.utilisateur),
       },
       adresseIp: req.ip,
     });
@@ -413,7 +414,7 @@ router.post('/marquer-embauche', requirePermission('marquerEmbauche'), async (re
       commentaire,
       dateEmbauche,
       utilisateurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
     });
 
     const bd = await obtenirKnex();
@@ -481,7 +482,7 @@ router.post('/blacklister', async (req, res, next) => {
       motifCode,
       commentaire,
       utilisateurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
       adresseIp: req.ip,
     });
     res.status(201).json(resultat);
@@ -499,7 +500,7 @@ router.post('/retirer-blacklist', async (req, res, next) => {
       dossierId,
       commentaire,
       utilisateurId: req.utilisateur.id,
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
       adresseIp: req.ip,
     });
     res.status(201).json(resultat);

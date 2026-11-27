@@ -26,6 +26,7 @@
 const db = require('../../db/knex');
 const dossierRepository = require('../dossier/dossierRepository');
 const utilisateurRepository = require('../auth/utilisateurRepository');
+const { avecRoleEvaluateur, secteurDuDossier } = require('./roleEvaluateur');
 const notificationFactory = require('../../integrations/notifications/notificationFactory');
 const { echapperHtml } = require('../../integrations/notifications/formatageEmail');
 
@@ -81,11 +82,12 @@ async function envoyerNotificationDeplacementManuel(entite, { dossierId, formate
   }
 
   const bd = await db.obtenirKnex();
-  const [dossier, coordonnees, formateur] = await Promise.all([
+  const [dossier, coordonnees, formateurTrouve] = await Promise.all([
     dossierRepository.trouverDossierAvecStatutParId(bd, entite.id, dossierId),
     dossierRepository.trouverCoordonneesCandidat(bd, dossierId),
     formateurId ? utilisateurRepository.trouverUtilisateurParId(bd, entite.id, formateurId) : null,
   ]);
+  const formateur = avecRoleEvaluateur(formateurTrouve, secteurDuDossier(dossier)) ?? formateurTrouve;
 
   const notificationProvider = notificationFactory();
 

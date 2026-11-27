@@ -13,8 +13,8 @@ const statutsDpae = require('./statutsDpae');
 const entiteDpae = require('./entiteDpae');
 const formulaireTertiaire = require('./formulaireTertiaire');
 const { champsModifies } = require('./champsDemandeDpae');
-const { aPermission } = require('../auth/permissions');
-const { ENTITES, ROLES } = require('../auth/rbac');
+const { aPermission, rolesAvecPermission, creationDpaeSoumiseAuPlanning } = require('../auth/permissions');
+const { ENTITES } = require('../auth/rbac');
 const embaucheSuiteDpaeService = require('./embaucheSuiteDpaeService');
 const pegaseSalarieService = require('../../integrations/pegase/pegaseSalarieService');
 
@@ -125,7 +125,7 @@ async function verifierSitesValides(trx, entite, sitesAffectationIds, secteur = 
 async function creerEtEnvoyer(entite, demandeurId, donnees, { roleCode } = {}) {
   const bd = await db.obtenirKnex();
   const { sitesAffectationIds = [], ...champsDemande } = donnees;
-  const soumiseAuPlanning = aPermission(roleCode, 'dpaeCreationSoumiseAuPlanning');
+  const soumiseAuPlanning = creationDpaeSoumiseAuPlanning(roleCode);
   const tertiaire = entiteDpae.entiteDeLaDivision(champsDemande.division) === ENTITES.TERTIAIRE;
   const statut = soumiseAuPlanning ? statutsDpae.STATUT_A_VALIDER_PLANNING : statutsDpae.STATUT_INITIAL;
   return bd.transaction(async (trx) => {
@@ -234,7 +234,7 @@ async function listerSuivi(entite, { utilisateurId, roleCode, perimetreDemande }
 // l'inspecteur »), sites d'affectation inclus. L'accès (dpaeValidationPlanning) est vérifié par la route.
 async function listerAValider(entite, { roleCode } = {}) {
   const bd = await db.obtenirKnex();
-  return ajouterSites(bd, await demandeDpaeRepository.listerDemandesAValider(bd, entite.id, entiteDpae.entiteDuRole(roleCode)));
+  return ajouterSites(bd, await demandeDpaeRepository.listerDemandesAValider(bd, entite.id, entiteDpae.entiteDuRole(roleCode, 'dpaeValidationPlanning')));
 }
 
 // statut par défaut : statut initial (file à traiter) — un appelant qui veut l'historique complet
@@ -245,7 +245,7 @@ async function listerAValider(entite, { roleCode } = {}) {
 // leur propre file (listerAValider).
 async function listerPourRh(entite, statut = statutsDpae.STATUT_INITIAL, { roleCode } = {}) {
   const bd = await db.obtenirKnex();
-  const demandes = await demandeDpaeRepository.listerDemandesPourRh(bd, entite.id, statut, statutsDpae.STATUTS_AVANT_RH, true, entiteDpae.entiteDuRole(roleCode));
+  const demandes = await demandeDpaeRepository.listerDemandesPourRh(bd, entite.id, statut, statutsDpae.STATUTS_AVANT_RH, true, entiteDpae.entiteDuRole(roleCode, 'dpaeTraitementRh'));
   return ajouterSites(bd, demandes);
 }
 
@@ -469,7 +469,8 @@ async function renvoyerAInspecteur(entite, demandeId, utilisateurId, { version, 
     ecrire: async (trx, demande, transition) => {
       if (entiteDpae.entiteDeLaDemande(demande) === ENTITES.TERTIAIRE) {
         const demandeur = await demandeDpaeRepository.trouverUtilisateurAvecRole(trx, entite.id, demande.demandeur_id);
-        if (demandeur?.role_code !== ROLES.INSPECTEUR) {
+        // Seule une demande passée par le Planning (créée par le Formateur Tertiaire) se renvoie à son auteur.
+        if (!demandeur || !creationDpaeSoumiseAuPlanning(demandeur.roles_codes ?? demandeur.role_code)) {
           throw new ErreurDemandeDejaTraitee('Cette demande a été créée par le Planning Tertiaire : elle ne peut pas être renvoyée au formateur.');
         }
         await notesDemandeDpaeRepository.ajouterNote(trx, { demandeId, auteurId: utilisateurId, contenu: `Motif du renvoi : ${motifNettoye}` });
@@ -492,6 +493,13 @@ async function renvoyerAInspecteur(entite, demandeId, utilisateurId, { version, 
 
 // Classement sans suite : le Planning et l'Admin classent toute demande, l'Inspecteur Hôtellerie
 // seulement les siennes. Fonction pure, testable sans base.
+// Rôle mémorisé avec le classement (il décide du statut de retour à la réactivation, voir
+// statutsDpae.statutRetourReactivation) : celui qui classe toute demande en priorité, sinon le rôle
+// auteur qui classe la sienne.
+function roleDuClassement(roles) {
+  return rolesAvecPermission(roles, 'dpaeClassementSansSuiteToutes')[0] ?? rolesAvecPermission(roles, 'dpaeClassementSansSuite')[0] ?? [].concat(roles)[0];
+}
+
 function peutClasserSansSuite({ roleCode, utilisateurId, demande }) {
   if (aPermission(roleCode, 'dpaeClassementSansSuiteToutes')) return true;
   return aPermission(roleCode, 'dpaeClassementSansSuite') && demande.demandeur_id === utilisateurId;
@@ -511,7 +519,7 @@ async function classerSansSuite(entite, demandeId, utilisateurId, { version, adr
       if (!module.exports.peutClasserSansSuite({ roleCode, utilisateurId, demande })) throw new ErreurClassementInterdit();
     },
     ecrire: (trx, demande, transition) =>
-      demandeDpaeRepository.classerSansSuite(trx, demandeId, { statutDepart: demande.statut, version: demande.version, statut: transition.vers, classeeParRole: roleCode }),
+      demandeDpaeRepository.classerSansSuite(trx, demandeId, { statutDepart: demande.statut, version: demande.version, statut: transition.vers, classeeParRole: roleDuClassement(roleCode) }),
     tracer: { action: 'demande_dpae_classement_sans_suite', donnees: {} },
     notifier: notifierParties(entite, utilisateurId, { type: 'demande_dpae_classee', action: 'classée sans suite', parties: TOUTES_LES_PARTIES }),
   });

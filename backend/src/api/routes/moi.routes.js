@@ -40,6 +40,7 @@ function serialiserMonProfil(utilisateur) {
     email: utilisateur.email,
     roleCode: utilisateur.role_code,
     roleLibelle: utilisateur.role_libelle,
+    rolesCodes: utilisateur.roles_codes ?? [utilisateur.role_code],
     telephone: utilisateur.telephone,
     recevoirEmailPlanification: utilisateur.recevoir_email_planification,
   };

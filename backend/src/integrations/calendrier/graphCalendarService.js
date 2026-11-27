@@ -58,7 +58,12 @@ function resoudreCalendrierPourUtilisateur(utilisateur) {
     }
     return utilisateur.email;
   }
-  return resoudreCalendrierParRole(utilisateur.role_code);
+  // Rôle principal s'il a un calendrier, sinon le premier rôle supplémentaire qui en a un (ex. un
+  // Planning qui est aussi Formateur Hôtellerie).
+  const roleCalendrier = CALENDRIER_PAR_ROLE[utilisateur.role_code]
+    ? utilisateur.role_code
+    : (utilisateur.roles_codes ?? []).find((code) => CALENDRIER_PAR_ROLE[code]) ?? utilisateur.role_code;
+  return resoudreCalendrierParRole(roleCalendrier);
 }
 
 // Graph attend un datetime SANS suffixe de fuseau dans le corps de dateTimeTimeZone (le fuseau est

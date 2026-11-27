@@ -8,6 +8,7 @@
 // périmètre sont propres à ACCECIT, comme le rôle Planning (voir rbac.js).
 const db = require('../../db/knex');
 const { ROLES } = require('./rbac');
+const { listeDeRoles, rolesDeLUtilisateur } = require('./permissions');
 
 // `statutsCodes` : statuts du périmètre ; absent = tous les statuts (Planning Tertiaire, limité au seul
 // secteur). `refus` : message du refus 403 (sinon 404 comme pour un dossier d'une autre entité).
@@ -41,18 +42,52 @@ function restreindreAuxStatutsDuPerimetre(requete, bd, perimetre) {
   });
 }
 
-// null = aucune restriction (tous les autres rôles, comportement inchangé).
-function perimetreDossiersPourRole(roleCode) {
-  return PERIMETRE_PAR_ROLE[roleCode] ?? null;
+// Périmètre d'un rôle ou de la liste des rôles d'un utilisateur. null = aucune restriction. Plusieurs
+// rôles : union des périmètres — un seul rôle sans restriction suffit à ouvrir tous les dossiers ;
+// deux rôles restreints différemment (Planning Tertiaire + Inspecteur) donnent `{ alternatives }`,
+// un dossier y est s'il est dans l'un OU l'autre.
+function perimetreDossiersPourRole(roles) {
+  const codes = listeDeRoles(roles);
+  if (codes.length === 0) return null;
+  const perimetres = [];
+  for (const code of codes) {
+    const perimetre = PERIMETRE_PAR_ROLE[code];
+    if (!perimetre) return null;
+    if (!perimetres.includes(perimetre)) perimetres.push(perimetre);
+  }
+  return perimetres.length === 1 ? perimetres[0] : { alternatives: perimetres };
+}
+
+// Rôle dont le périmètre s'applique seul (envoyé au front pour adapter l'affichage), null sinon.
+function rolePerimetreDossiers(roles) {
+  const perimetre = perimetreDossiersPourRole(roles);
+  if (!perimetre || perimetre.alternatives) return null;
+  return Object.keys(PERIMETRE_PAR_ROLE).find((code) => PERIMETRE_PAR_ROLE[code] === perimetre) ?? null;
+}
+
+// Restreint une requête qui joint `statuts`, `dossiers` et `bloc_disponibilites` au périmètre.
+function restreindreAuPerimetre(requete, bd, perimetre) {
+  if (!perimetre) return requete;
+  if (!perimetre.alternatives) {
+    restreindreAuxStatutsDuPerimetre(requete, bd, perimetre);
+    return requete.whereRaw("bloc_disponibilites.donnees ->> 'typePoste' = ?", [perimetre.typePoste]);
+  }
+  return requete.where(function unDesPerimetres() {
+    for (const alternative of perimetre.alternatives) {
+      this.orWhere(function dansCePerimetre() {
+        restreindreAuPerimetre(this, bd, alternative);
+      });
+    }
+  });
 }
 
 // Périmètre d'une requête de LISTE (2026-10-01, onglet Admin « Vue Inspecteur Hôtellerie ») : le
 // périmètre propre du rôle s'il en a un (jamais contournable) ; sinon, pour l'ADMIN UNIQUEMENT, celui
 // du rôle demandé par le paramètre `vue` (ex. 'inspecteur_hotellerie') ; ignoré pour tout autre rôle.
-function perimetreDossiersPourRequete(roleCode, vueDemandee) {
-  const propre = perimetreDossiersPourRole(roleCode);
+function perimetreDossiersPourRequete(roles, vueDemandee) {
+  const propre = perimetreDossiersPourRole(roles);
   if (propre) return propre;
-  if (roleCode === ROLES.ADMIN && vueDemandee) return perimetreDossiersPourRole(vueDemandee);
+  if (listeDeRoles(roles).includes(ROLES.ADMIN) && vueDemandee) return perimetreDossiersPourRole(vueDemandee);
   return null;
 }
 
@@ -64,8 +99,7 @@ function requeteDossierDansPerimetre(bd, entiteId, dossierId, perimetre) {
       this.on('bloc_disponibilites.dossier_id', '=', 'dossiers.id').andOn('bloc_disponibilites.bloc_code', '=', bd.raw('?', ['disponibilites']));
     })
     .where({ 'dossiers.id': dossierId, 'dossiers.entite_id': entiteId })
-    .whereRaw("bloc_disponibilites.donnees ->> 'typePoste' = ?", [perimetre.typePoste])
-    .modify((requete) => restreindreAuxStatutsDuPerimetre(requete, bd, perimetre))
+    .modify((requete) => restreindreAuPerimetre(requete, bd, perimetre))
     .select('dossiers.id');
 }
 
@@ -80,8 +114,7 @@ async function dossiersHorsPerimetre(bd, entiteId, dossierIds, perimetre) {
     })
     .where('dossiers.entite_id', entiteId)
     .whereIn('dossiers.id', ids)
-    .whereRaw("bloc_disponibilites.donnees ->> 'typePoste' = ?", [perimetre.typePoste])
-    .modify((requete) => restreindreAuxStatutsDuPerimetre(requete, bd, perimetre))
+    .modify((requete) => restreindreAuPerimetre(requete, bd, perimetre))
     .select('dossiers.id');
   const idsDedans = new Set(dedans.map((ligne) => ligne.id));
   return ids.filter((id) => !idsDedans.has(id));
@@ -114,7 +147,7 @@ function utilisateurDeLaRequete(req) {
 
 async function verifierPerimetreDossier(req, res, next) {
   try {
-    const perimetre = perimetreDossiersPourRole(utilisateurDeLaRequete(req)?.roleCode);
+    const perimetre = perimetreDossiersPourRole(rolesDeLUtilisateur(utilisateurDeLaRequete(req)));
     if (!perimetre || !/^\d+$/.test(req.params.dossierId ?? '')) return next();
     const bd = await db.obtenirKnex();
     // Via module.exports (pas la référence locale) : remplaçable en test, même patron que les services.
@@ -128,7 +161,9 @@ async function verifierPerimetreDossier(req, res, next) {
 module.exports = {
   PERIMETRE_PAR_ROLE,
   perimetreDossiersPourRole,
+  rolePerimetreDossiers,
   perimetreDossiersPourRequete,
+  restreindreAuPerimetre,
   requeteDossierDansPerimetre,
   restreindreAuxStatutsDuPerimetre,
   dossierDansPerimetre,

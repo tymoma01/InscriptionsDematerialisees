@@ -48,6 +48,19 @@ async function listerQuestionsAvecItems(bd, questionnaireId) {
 // enregistrerEvaluation) — c'est ce NOT EXISTS qui fait disparaître un rendez-vous de la liste
 // "à évaluer" une fois l'évaluation soumise, sans avoir besoin d'un statut dédié.
 //
+// Filtres évaluateur communs aux listes ci-dessous. `formateurId` : id (ses seules lignes), null (aucun
+// filtre) ou { id, ouTypePoste } (ses lignes OU tout ce secteur : Formateur Hôtellerie + Tertiaire).
+function filtrerFormateurEtSecteur(requete, colonneFormateur, formateurId, typePoste) {
+  if (formateurId?.ouTypePoste) {
+    requete.where(function sesLignesOuLeSecteur() {
+      this.where(colonneFormateur, formateurId.id).orWhereRaw("bloc_disponibilites.donnees ->> 'typePoste' = ?", [formateurId.ouTypePoste]);
+    });
+  } else if (formateurId !== null) {
+    requete.where(colonneFormateur, formateurId);
+  }
+  if (typePoste !== null) requete.whereRaw("bloc_disponibilites.donnees ->> 'typePoste' = ?", [typePoste]);
+}
+
 // formateurId === null : aucun filtre par formateur (voir evaluationEngine.listerRendezvousAEvaluer,
 // audit RBAC — Admin voit tous les rendez-vous à évaluer, tous formateurs/inspecteurs confondus,
 // cohérent avec le contournement déjà en place côté soumission — enregistrerEvaluation accepte
@@ -105,8 +118,7 @@ function listerRendezvousAEvaluer(bd, entiteId, formateurId, typePoste = null) {
       'rendezvous.type_rdv': 'test',
     })
     .modify((requete) => {
-      if (formateurId !== null) requete.where('rendezvous.formateur_id', formateurId);
-      if (typePoste !== null) requete.whereRaw("bloc_disponibilites.donnees ->> 'typePoste' = ?", [typePoste]);
+      filtrerFormateurEtSecteur(requete, 'rendezvous.formateur_id', formateurId, typePoste);
     })
     .whereIn('statuts.code', ['test_planifie', 'test_realise'])
     .whereIn('rendezvous.statut', ['prevu', 'confirme'])
@@ -198,8 +210,7 @@ function listerEvaluationsParFormateur(bd, entiteId, formateurId, typePoste = nu
     })
     .where({ 'dossiers.entite_id': entiteId })
     .modify((requete) => {
-      if (formateurId !== null) requete.where('evaluations.formateur_id', formateurId);
-      if (typePoste !== null) requete.whereRaw("bloc_disponibilites.donnees ->> 'typePoste' = ?", [typePoste]);
+      filtrerFormateurEtSecteur(requete, 'evaluations.formateur_id', formateurId, typePoste);
       if (creneaux?.length) requete.whereRaw("bloc_disponibilites.donnees -> 'creneaux' \\?| ?::text[]", [creneaux]);
       if (jours?.length) requete.whereRaw("bloc_disponibilites.donnees -> 'joursDisponibles' \\?| ?::text[]", [jours]);
     })
@@ -272,8 +283,7 @@ async function listerCreneauxDisponibles(bd, entiteId, formateurId, typePoste = 
     })
     .where({ 'dossiers.entite_id': entiteId })
     .modify((requete) => {
-      if (formateurId !== null) requete.where('evaluations.formateur_id', formateurId);
-      if (typePoste !== null) requete.whereRaw("bloc_disponibilites.donnees ->> 'typePoste' = ?", [typePoste]);
+      filtrerFormateurEtSecteur(requete, 'evaluations.formateur_id', formateurId, typePoste);
     })
     .select(bd.raw("bloc_disponibilites.donnees -> 'creneaux' as creneaux"));
 

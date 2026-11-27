@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useSession } from '../auth/useSession';
-import { peut } from '../auth/permissions';
+import { aLeRole, espaceEvaluation, peut, rolesDe } from '../auth/permissions';
 import { ROLES_VUES, SECTEURS_VUES } from '../referentiels/rolesVues';
 import './BarreNavigation.css';
 
-// Rôle dont la page « Demandes DPAE » est la file de traitement (la RH, pour les deux entités) ; les autres
-// arrivent sur le suivi des demandes.
-const ouvreLaFileDeTraitementDpae = (roleCode) => roleCode === 'rh';
+// Compte dont la page « Demandes DPAE » est la file de traitement : la RH seule (pour les deux entités). Les
+// autres arrivent sur le suivi des demandes ; la RH qui a aussi d'autres rôles garde sa file dans le
+// sous-onglet « Traitement RH ».
+const ouvreLaFileDeTraitementDpae = (utilisateur) => aLeRole(utilisateur, 'rh') && rolesDe(utilisateur).length === 1;
+const fileRhEnSousOnglet = (utilisateur) => aLeRole(utilisateur, 'rh') && rolesDe(utilisateur).length > 1;
 
 // Catalogue des destinations back-office (refonte navigation, 2026-08-17 ; fusion de "Back-
 // office recruteur" dans "Dossiers candidats", voir App.jsx ; étendu au parcours Formateur/
@@ -24,7 +26,7 @@ const ELEMENTS_NAVIGATION = [
   {
     cle: 'historique-evaluations',
     libelle: 'Historique des évaluations',
-    chemin: (roleCode) => (roleCode === 'inspecteur' ? '/inspecteur/historique' : '/formateur/historique'),
+    chemin: (roleCode, utilisateur) => `/${espaceEvaluation(roleCode, utilisateur)}/historique`,
     estActif: (chemin) => chemin.startsWith('/formateur/historique') || chemin.startsWith('/inspecteur/historique'),
     // Mêmes rôles que evaluations.routes.js (route /historique), evaluation restreint à
     // Formateur/Inspecteur/Admin — Admin exclu ici volontairement : cette barre ne sert que le
@@ -38,7 +40,7 @@ const ELEMENTS_NAVIGATION = [
     // renommé sur le H1 de la page cible, voir Evaluation.jsx/formateur et inspecteur) : route et
     // logique inchangées, seul l'intitulé affiché change.
     libelle: 'Évaluations à venir',
-    chemin: (roleCode) => (roleCode === 'inspecteur' ? '/inspecteur/evaluations' : '/formateur/evaluations'),
+    chemin: (roleCode, utilisateur) => `/${espaceEvaluation(roleCode, utilisateur)}/evaluations`,
     estActif: (chemin) => chemin.startsWith('/formateur/evaluations') || chemin.startsWith('/inspecteur/evaluations'),
     roles: ['formateur', 'inspecteur'],
   },
@@ -110,11 +112,11 @@ const ELEMENTS_NAVIGATION = [
       if (peut(utilisateur, 'dpaeTableauDeBord')) {
         return '/coordination/dpae/tableau-de-bord';
       }
-      return ouvreLaFileDeTraitementDpae(roleCode) ? '/rh/dpae' : '/coordination/dpae/suivi';
+      return ouvreLaFileDeTraitementDpae(utilisateur) ? '/rh/dpae' : '/coordination/dpae/suivi';
     },
     estActif: (chemin) => chemin.startsWith('/rh/dpae') || chemin.startsWith('/coordination/dpae/'),
     permission: 'dpaeConsultation',
-    sousOnglets: ['dpae-tableau-de-bord', 'dpae-a-valider', 'dpae-demandes'],
+    sousOnglets: ['dpae-tableau-de-bord', 'dpae-a-valider', 'dpae-demandes', 'dpae-traitement-rh'],
   },
   // Sous-onglets de l'espace « DPAE » — `sousOngletSeulement` : jamais affichés dans la barre
   // principale, seulement dans la barre de sous-onglets de leur espace.
@@ -140,14 +142,24 @@ const ELEMENTS_NAVIGATION = [
     cle: 'dpae-demandes',
     libelle: 'Demandes DPAE',
     // Page de suivi ; file RH conservée comme destination pour le rôle RH (inchangé).
-    chemin: (roleCode) => (ouvreLaFileDeTraitementDpae(roleCode) ? '/rh/dpae' : '/coordination/dpae/suivi'),
+    chemin: (roleCode, utilisateur) => (ouvreLaFileDeTraitementDpae(utilisateur) ? '/rh/dpae' : '/coordination/dpae/suivi'),
     // Suivi, nouvelle demande, file RH et fiche d'une demande — tout sauf le tableau de bord.
-    estActif: (chemin) =>
-      chemin.startsWith('/rh/dpae') ||
+    estActif: (chemin, utilisateur) =>
+      (chemin.startsWith('/rh/dpae') && !fileRhEnSousOnglet(utilisateur)) ||
       (chemin.startsWith('/coordination/dpae/') &&
         !chemin.startsWith('/coordination/dpae/tableau-de-bord') &&
         !chemin.startsWith('/coordination/dpae/a-valider')),
     sousOngletSeulement: true,
+  },
+  {
+    // File de traitement de la RH, pour un compte RH qui a aussi un autre rôle (« Demandes DPAE » ouvre
+    // alors le suivi). La RH seule l'a déjà sous « Demandes DPAE ».
+    cle: 'dpae-traitement-rh',
+    libelle: 'Traitement RH',
+    chemin: '/rh/dpae',
+    estActif: (chemin) => chemin.startsWith('/rh/dpae'),
+    sousOngletSeulement: true,
+    visibleSousOnglet: fileRhEnSousOnglet,
   },
   {
     cle: 'comptes-utilisateurs',
@@ -346,7 +358,7 @@ export default function BarreNavigation({ rolesVues = ROLES_VUES }) {
   // l'espace PROPRE d'un rôle (Formateur/Inspecteur), pas un droit.
   const estVisible = (element) =>
     !element.sousOngletSeulement &&
-    (element.permission ? peut(utilisateur, element.permission) : element.roles.includes(utilisateur.roleCode));
+    (element.permission ? peut(utilisateur, element.permission) : element.roles.some((code) => aLeRole(utilisateur, code)));
   const elements = [...ELEMENTS_NAVIGATION, ...rolesVues.filter((roleVue) => roleVue.vue).map(elementDeVue)];
   const elementsVisibles = elements.filter(estVisible);
   if (elementsVisibles.length === 0) {
@@ -367,7 +379,8 @@ export default function BarreNavigation({ rolesVues = ROLES_VUES }) {
     ? elements.filter(
         (element) =>
           espaceActif.sousOnglets.includes(element.cle) &&
-          (!element.permissionSousOnglet || peut(utilisateur, element.permissionSousOnglet)),
+          (!element.permissionSousOnglet || peut(utilisateur, element.permissionSousOnglet)) &&
+          (!element.visibleSousOnglet || element.visibleSousOnglet(utilisateur)),
       )
     : [];
 
@@ -405,7 +418,7 @@ export default function BarreNavigation({ rolesVues = ROLES_VUES }) {
             // « Demandes DPAE »), identique pour les sous-onglets Formateur/Inspecteur.
             const roleChemin = espaceActif.roleEspace ?? utilisateur.roleCode;
             const chemin = typeof element.chemin === 'function' ? element.chemin(roleChemin, utilisateur) : element.chemin;
-            const actif = element.estActif(pathname);
+            const actif = element.estActif(pathname, utilisateur);
             return (
               <Link
                 key={element.cle}

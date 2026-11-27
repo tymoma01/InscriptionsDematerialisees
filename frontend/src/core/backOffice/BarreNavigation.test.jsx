@@ -69,8 +69,8 @@ describe('BarreNavigation', () => {
 
 // Permissions réelles du serveur (source unique, backend/src/core/auth/permissions.js).
 const require = createRequire(import.meta.url);
-const { permissionsDuRole } = require('../../../../backend/src/core/auth/permissions.js');
-const sessionDe = (roleCode) => ({ roleCode, permissions: permissionsDuRole(roleCode) });
+const { permissionsDesRoles } = require('../../../../backend/src/core/auth/permissions.js');
+const sessionDe = (roleCode) => ({ roleCode, permissions: permissionsDesRoles(roleCode) });
 
 describe('BarreNavigation : Planning Tertiaire', () => {
   test('« Suivi des formations » absent du menu du Planning Tertiaire, présent pour le Planning Hôtellerie', () => {
@@ -92,6 +92,29 @@ describe('BarreNavigation : Planning Tertiaire', () => {
     ]);
     // Plus de sous-onglet de gestion des sites : le renommage se fait dans le formulaire.
     expect(libellesOnglets('Navigation DPAE').map(([libelle]) => libelle)).not.toContain('Sites du Tertiaire');
+  });
+});
+
+describe('BarreNavigation : compte à plusieurs rôles', () => {
+  const sessionMulti = (rolesCodes) => ({ roleCode: rolesCodes[0], rolesCodes, permissions: permissionsDesRoles(rolesCodes) });
+
+  test('Planning Hôtellerie + RH : onglets des deux rôles, suivi DPAE et file de traitement RH', () => {
+    afficher(sessionMulti(['planning', 'rh']), '/coordination/dpae/suivi');
+    expect(libellesOnglets().map(([libelle]) => libelle)).toEqual(
+      expect.arrayContaining(['Dossiers candidats', 'Suivi des tests', 'Suivi des formations', 'DPAE']),
+    );
+    expect(libellesOnglets('Navigation DPAE')).toEqual([
+      ['Tableau de bord DPAE', '/coordination/dpae/tableau-de-bord'],
+      ['Demandes à valider', '/coordination/dpae/a-valider'],
+      ['Demandes DPAE', '/coordination/dpae/suivi'],
+      ['Traitement RH', '/rh/dpae'],
+    ]);
+  });
+
+  test('Planning Hôtellerie + Formateur Tertiaire : onglets d’évaluation vers l’espace Formateur Tertiaire', () => {
+    afficher(sessionMulti(['planning', 'inspecteur']));
+    const onglets = libellesOnglets();
+    expect(onglets).toEqual(expect.arrayContaining([['Évaluations à venir', '/inspecteur/evaluations'], ['Dossiers candidats', '/accueil/tableau-de-bord']]));
   });
 });
 

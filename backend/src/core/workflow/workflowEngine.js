@@ -127,7 +127,7 @@ async function appliquerTransition(
   // (ex. validation d'une DPAE) ; la transition et ses gardes restent appliquées.
   const autorisee = ignorerControleRole === true || (await workflowRepository.transitionAutoriseePourRole(bd, transition.id, roleCode));
   if (!autorisee) {
-    throw new ErreurTransitionInvalide(`Rôle "${roleCode}" non autorisé pour l'action "${codeAction}".`);
+    throw new ErreurTransitionInvalide(`Rôle "${[].concat(roleCode).join(', ')}" non autorisé pour l'action "${codeAction}".`);
   }
 
   // Pièce d'identité et RIB confirmés avant « embauché » : un report (« Renseigner plus tard »)

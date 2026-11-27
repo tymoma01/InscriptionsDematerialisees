@@ -41,6 +41,27 @@ function rejeterRoleNonAssignable(role) {
   }
 }
 
+// Codes des rôles supplémentaires -> identifiants, mêmes garde-fous que le rôle principal. L'Admin
+// n'est jamais concerné : il a déjà tous les droits, il ne reçoit ni ne s'ajoute comme rôle
+// supplémentaire. Le rôle principal et les doublons sont ignorés.
+async function resoudreRolesSupplementaires(bd, codes, rolePrincipal) {
+  if (rolePrincipal.code === ROLES.ADMIN && codes.length > 0) {
+    throw new ErreurUtilisateurInvalide("Un compte Admin a déjà tous les droits : il ne reçoit pas de rôle supplémentaire.");
+  }
+  const roleIds = [];
+  for (const code of new Set(codes)) {
+    rejeterRoleSysteme(code);
+    if (code === ROLES.ADMIN) {
+      throw new ErreurUtilisateurInvalide("Le rôle Admin ne peut pas être ajouté comme rôle supplémentaire.");
+    }
+    const role = await utilisateurRepository.trouverRoleParCode(bd, code);
+    if (!role) throw new ErreurUtilisateurInvalide(`Rôle "${code}" introuvable.`);
+    rejeterRoleNonAssignable(role);
+    if (role.id !== rolePrincipal.id) roleIds.push(role.id);
+  }
+  return roleIds;
+}
+
 async function listerUtilisateurs(entite) {
   const bd = await db.obtenirKnex();
   return utilisateurRepository.listerUtilisateurs(bd, entite.id);
@@ -64,7 +85,7 @@ async function listerFormateursEtInspecteurs(entite) {
   return utilisateurRepository.listerUtilisateursParRoles(bd, entite.id, [ROLES.FORMATEUR, ROLES.INSPECTEUR]);
 }
 
-async function creerUtilisateur(entite, { nom, prenom, email, telephone, motDePasse, roleCode }) {
+async function creerUtilisateur(entite, { nom, prenom, email, telephone, motDePasse, roleCode, rolesSupplementaires = [] }) {
   rejeterRoleSysteme(roleCode);
 
   const bd = await db.obtenirKnex();
@@ -82,17 +103,22 @@ async function creerUtilisateur(entite, { nom, prenom, email, telephone, motDePa
     throw new ErreurUtilisateurInvalide(`Un compte existe déjà avec l'email "${email}".`);
   }
 
+  const roleIdsSupplementaires = await resoudreRolesSupplementaires(bd, rolesSupplementaires, role);
   const motDePasseHash = await hacherMotDePasse(motDePasse);
-  return utilisateurRepository.creerUtilisateur(bd, {
-    entiteId: entite.id,
-    roleId: role.id,
-    nom,
-    prenom,
-    email,
-    // '' (champ laissé vide au formulaire) doit valoir "pas de numéro", pas une chaîne vide en
-    // base — même choix que mettreAJourUtilisateur ci-dessous.
-    telephone: telephone || null,
-    motDePasseHash,
+  return bd.transaction(async (trx) => {
+    const utilisateur = await utilisateurRepository.creerUtilisateur(trx, {
+      entiteId: entite.id,
+      roleId: role.id,
+      nom,
+      prenom,
+      email,
+      // '' (champ laissé vide au formulaire) doit valoir "pas de numéro", pas une chaîne vide en
+      // base — même choix que mettreAJourUtilisateur ci-dessous.
+      telephone: telephone || null,
+      motDePasseHash,
+    });
+    await utilisateurRepository.remplacerRolesSupplementaires(trx, utilisateur.id, roleIdsSupplementaires);
+    return utilisateur;
   });
 }
 
@@ -102,7 +128,7 @@ async function creerUtilisateur(entite, { nom, prenom, email, telephone, motDePa
 async function mettreAJourUtilisateur(
   entite,
   utilisateurId,
-  { nom, prenom, telephone, roleCode, actif, motDePasse },
+  { nom, prenom, telephone, roleCode, rolesSupplementaires, actif, motDePasse },
   utilisateurConnecteId,
 ) {
   if (roleCode !== undefined) {
@@ -125,6 +151,7 @@ async function mettreAJourUtilisateur(
   }
 
   const champs = {};
+  let nouveauRolePrincipal = null;
   if (nom !== undefined) champs.nom = nom;
   if (prenom !== undefined) champs.prenom = prenom;
   // '' vaut suppression du numéro (champ nullable, voir migration 043) — pas de valeur vide
@@ -142,12 +169,33 @@ async function mettreAJourUtilisateur(
     // jamais une simple absence de changement de rôle.
     rejeterRoleNonAssignable(role);
     champs.role_id = role.id;
+    nouveauRolePrincipal = role;
   }
   if (motDePasse) {
     champs.mot_de_passe_hash = await hacherMotDePasse(motDePasse);
   }
 
-  return utilisateurRepository.mettreAJourUtilisateur(bd, utilisateurId, champs);
+  // Liste absente : rôles supplémentaires inchangés, hormis le nouveau rôle principal qui en sort.
+  // Un compte qui devient Admin les perd tous (il a déjà tous les droits).
+  const rolePrincipal = nouveauRolePrincipal ?? { id: cible.role_id, code: cible.role_code };
+  let roleIdsSupplementaires = null;
+  if (rolesSupplementaires !== undefined) {
+    roleIdsSupplementaires = await resoudreRolesSupplementaires(bd, rolesSupplementaires, rolePrincipal);
+  } else if (rolePrincipal.code === ROLES.ADMIN && nouveauRolePrincipal) {
+    roleIdsSupplementaires = [];
+  }
+
+  return bd.transaction(async (trx) => {
+    // Seuls les rôles supplémentaires peuvent changer (aucun autre champ) : rien à écrire sur `utilisateurs`.
+    const utilisateur =
+      Object.keys(champs).length > 0 ? await utilisateurRepository.mettreAJourUtilisateur(trx, utilisateurId, champs) : cible;
+    if (roleIdsSupplementaires) {
+      await utilisateurRepository.remplacerRolesSupplementaires(trx, utilisateurId, roleIdsSupplementaires);
+    } else if (champs.role_id !== undefined) {
+      await utilisateurRepository.retirerRoleSupplementaire(trx, utilisateurId, champs.role_id);
+    }
+    return utilisateur;
+  });
 }
 
 // Écran "Mon profil" (audit 2026-08-28, formateur/inspecteur connecté) — distinct de

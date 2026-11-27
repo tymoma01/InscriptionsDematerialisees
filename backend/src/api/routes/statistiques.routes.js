@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { rolesDe } = require('../../core/auth/permissions');
 const { z } = require('zod');
 const statistiquesService = require('../../core/statistiques/statistiquesService');
 const { requireAuth } = require('../middlewares/auth.middleware');
@@ -23,13 +24,13 @@ router.use(requireAuth);
 router.use(requirePermission('statistiques'));
 
 function typePosteImpose(req, typePosteDemande) {
-  return perimetreDossiersPourRole(req.utilisateur.roleCode)?.typePoste ?? typePosteDemande;
+  return perimetreDossiersPourRole(rolesDe(req.utilisateur))?.typePoste ?? typePosteDemande;
 }
 
 // Rôle dont le périmètre porte un refus explicite (Planning Tertiaire) : demander le secteur ou un poste
 // de l'autre entité est refusé (403, message clair) au lieu d'être ignoré.
 function refusHorsPerimetre(req, { typePoste, poste }) {
-  const perimetre = perimetreDossiersPourRole(req.utilisateur.roleCode);
+  const perimetre = perimetreDossiersPourRole(rolesDe(req.utilisateur));
   if (!perimetre?.refusDonnees) return null;
   const autre = perimetre.typePoste === 'bureau' ? POSTES_HOTEL : POSTES_BUREAU;
   const typePosteInterdit = typePoste && typePoste !== perimetre.typePoste;

@@ -13,7 +13,7 @@ const demandeDpaeRepository = require('./demandeDpaeRepository');
 const notificationService = require('../notifications/notificationService');
 const statutsDpae = require('./statutsDpae');
 const { ROLES } = require('../auth/rbac');
-const { aPermission } = require('../auth/permissions');
+const { creationDpaeSoumiseAuPlanning } = require('../auth/permissions');
 const entiteDpae = require('./entiteDpae');
 
 const PARTIE_DEMANDEUR = 'demandeur';
@@ -45,8 +45,9 @@ function composerMessage({ demande, action, auteur, note }) {
 
 // Une demande suit le circuit Planning quand elle a été créée par un rôle soumis au Planning
 // (Inspecteur Hôtellerie, Formateur Tertiaire), ou qu'elle est actuellement chez le Planning ou renvoyée à l'inspecteur.
+// `roleDemandeur` : un code ou la liste des rôles du demandeur.
 function suitCircuitPlanning({ roleDemandeur, demande }) {
-  return aPermission(roleDemandeur, 'dpaeCreationSoumiseAuPlanning') || statutsDpae.STATUTS_AVANT_RH.includes(demande.statut);
+  return creationDpaeSoumiseAuPlanning(roleDemandeur) || statutsDpae.STATUTS_AVANT_RH.includes(demande.statut);
 }
 
 // Fonction pure : identifiants à notifier, sans doublon et sans l'auteur. `parties` : parties visées par
@@ -68,7 +69,7 @@ async function construireNotifications(trx, entite, demande, { auteurId, type, a
     demandeDpaeRepository.trouverUtilisateurAvecRole(trx, entite.id, auteurId),
     demandeDpaeRepository.trouverUtilisateurAvecRole(trx, entite.id, demande.demandeur_id),
   ]);
-  const dansLeCircuit = circuitPlanning ?? suitCircuitPlanning({ roleDemandeur: demandeur?.role_code, demande });
+  const dansLeCircuit = circuitPlanning ?? suitCircuitPlanning({ roleDemandeur: demandeur?.roles_codes ?? demandeur?.role_code, demande });
   const envoyeeALaRh = rhConcernee || Boolean(demande.date_envoi_rh);
 
   const rolePlanning = entiteDpae.roleDePlanningDeLEntite(entiteDpae.entiteDeLaDemande(demande));

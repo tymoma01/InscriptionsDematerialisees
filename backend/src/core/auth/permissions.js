@@ -3,7 +3,7 @@
 // Chaque clé est une permission (une action ou un écran), chaque valeur la liste des codes de rôle
 // qui l'ont. Les routes la vérifient via requirePermission('cle') (api/middlewares/rbac.middleware.js) ;
 // le front la reçoit avec la session (`utilisateur.permissions`, liste des clés accordées au rôle
-// connecté, voir permissionsDuRole ci-dessous et auth.routes.js) et n'a donc AUCUNE liste de rôles
+// connecté, voir permissionsDesRoles ci-dessous et auth.routes.js) et n'a donc AUCUNE liste de rôles
 // à maintenir : ajouter un rôle ou modifier un droit se fait ici, et nulle part ailleurs.
 //
 // Les permissions d'écran (suffixe implicite « page… », ex. suiviTests, nouvelleInscription) ne
@@ -136,15 +136,55 @@ const PERMISSIONS = {
 for (const cle of Object.keys(PERMISSIONS)) Object.freeze(PERMISSIONS[cle]);
 Object.freeze(PERMISSIONS);
 
-function aPermission(roleCode, cle) {
+// Un utilisateur peut porter plusieurs rôles (rôle principal + rôles supplémentaires) : ses droits sont
+// l'UNION de ceux de ses rôles. Chaque fonction accepte un code de rôle seul ou la liste des rôles.
+function listeDeRoles(roles) {
+  return [].concat(roles ?? []);
+}
+
+// Tous les rôles d'un utilisateur de session (principal + supplémentaires). Une session ouverte avant
+// l'arrivée des rôles supplémentaires n'a que `roleCode`.
+function rolesDeLUtilisateur(utilisateur) {
+  if (!utilisateur) return [];
+  return utilisateur.rolesCodes?.length ? utilisateur.rolesCodes : [utilisateur.roleCode];
+}
+
+// Rôles à transmettre aux règles métier (qui acceptent un code ou une liste) : le code seul pour un
+// compte à un seul rôle — comportement strictement inchangé —, la liste sinon.
+function rolesDe(utilisateur) {
+  const roles = rolesDeLUtilisateur(utilisateur);
+  return roles.length === 1 ? roles[0] : roles;
+}
+
+function verifierCle(cle) {
   const roles = PERMISSIONS[cle];
   if (!roles) throw new Error(`Permission inconnue : « ${cle} »`);
-  return roles.includes(roleCode);
+  return roles;
 }
 
-// Clés accordées à un rôle — envoyées au front avec la session.
-function permissionsDuRole(roleCode) {
-  return Object.keys(PERMISSIONS).filter((cle) => PERMISSIONS[cle].includes(roleCode));
+function aPermission(roles, cle) {
+  const autorises = verifierCle(cle);
+  return listeDeRoles(roles).some((roleCode) => autorises.includes(roleCode));
 }
 
-module.exports = { PERMISSIONS, aPermission, permissionsDuRole };
+// Parmi `roles`, ceux qui ont la permission : sert à appliquer la restriction (entité, périmètre) des
+// seuls rôles qui donnent accès à l'action concernée.
+function rolesAvecPermission(roles, cle) {
+  const autorises = verifierCle(cle);
+  return listeDeRoles(roles).filter((roleCode) => autorises.includes(roleCode));
+}
+
+// Clés accordées à au moins un des rôles — envoyées au front avec la session.
+function permissionsDesRoles(roles) {
+  return Object.keys(PERMISSIONS).filter((cle) => aPermission(roles, cle));
+}
+
+// Une demande DPAE passe par le Planning seulement si AUCUN des rôles créateurs de l'utilisateur ne
+// l'envoie directement à la RH (dpaeCreationSoumiseAuPlanning restreint, il n'ouvre rien : l'union ne
+// s'applique pas). Ex. Inspecteur + Planning Hôtellerie : envoi direct, comme le Planning.
+function creationDpaeSoumiseAuPlanning(roles) {
+  const createurs = rolesAvecPermission(roles, 'dpaeCreation');
+  return createurs.length > 0 && createurs.every((roleCode) => aPermission(roleCode, 'dpaeCreationSoumiseAuPlanning'));
+}
+
+module.exports = { PERMISSIONS, listeDeRoles, rolesDeLUtilisateur, rolesDe, aPermission, rolesAvecPermission, permissionsDesRoles, creationDpaeSoumiseAuPlanning };

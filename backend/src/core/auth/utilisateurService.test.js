@@ -52,3 +52,78 @@ test('mettreAJourMonProfil combine les deux champs quand les deux sont fournis',
     recevoir_email_planification: true,
   });
 });
+
+// Rôles supplémentaires (bascule de rôle actif, voir authService.changerRoleActif).
+const ROLES_TEST = {
+  planning: { id: 3, code: 'planning', assignable: true },
+  admin: { id: 5, code: 'admin', assignable: true },
+  rh: { id: 6, code: 'rh', assignable: true },
+  formateur: { id: 4, code: 'formateur', assignable: true },
+  recruteur: { id: 9, code: 'recruteur', assignable: false },
+};
+const bdAvecTransaction = () => ({ transaction: async (rappel) => rappel({}) });
+
+function simulerRepository(t, cible = { id: 7, role_id: 3, role_code: 'planning' }) {
+  t.mock.method(utilisateurRepository, 'trouverRoleParCode', async (_bd, code) => ROLES_TEST[code] ?? null);
+  t.mock.method(utilisateurRepository, 'trouverUtilisateurParId', async () => cible);
+  t.mock.method(utilisateurRepository, 'mettreAJourUtilisateur', async () => cible);
+  return {
+    remplacer: t.mock.method(utilisateurRepository, 'remplacerRolesSupplementaires', async () => {}),
+    retirer: t.mock.method(utilisateurRepository, 'retirerRoleSupplementaire', async () => {}),
+  };
+}
+
+test('mettreAJourUtilisateur enregistre les rôles supplémentaires, sans le rôle principal ni doublon', async (t) => {
+  t.mock.method(db, 'obtenirKnex', async () => bdAvecTransaction());
+  const { remplacer } = simulerRepository(t);
+
+  await utilisateurService.mettreAJourUtilisateur({ id: 1 }, 7, { rolesSupplementaires: ['rh', 'planning', 'rh', 'formateur'] }, 1);
+
+  assert.deepEqual(remplacer.mock.calls[0].arguments.slice(1), [7, [6, 4]]);
+});
+
+test('mettreAJourUtilisateur refuse un rôle supplémentaire non assignable ou système', async (t) => {
+  t.mock.method(db, 'obtenirKnex', async () => bdAvecTransaction());
+  simulerRepository(t);
+
+  await assert.rejects(
+    utilisateurService.mettreAJourUtilisateur({ id: 1 }, 7, { rolesSupplementaires: ['recruteur'] }, 1),
+    utilisateurService.ErreurUtilisateurInvalide,
+  );
+  await assert.rejects(
+    utilisateurService.mettreAJourUtilisateur({ id: 1 }, 7, { rolesSupplementaires: ['systeme'] }, 1),
+    utilisateurService.ErreurUtilisateurInvalide,
+  );
+});
+
+test('mettreAJourUtilisateur sans liste : un nouveau rôle principal sort des rôles supplémentaires, les autres restent', async (t) => {
+  t.mock.method(db, 'obtenirKnex', async () => bdAvecTransaction());
+  const { remplacer, retirer } = simulerRepository(t);
+
+  await utilisateurService.mettreAJourUtilisateur({ id: 1 }, 7, { roleCode: 'rh' }, 1);
+
+  assert.equal(remplacer.mock.callCount(), 0);
+  assert.deepEqual(retirer.mock.calls[0].arguments.slice(1), [7, 6]);
+});
+
+test("mettreAJourUtilisateur refuse Admin comme rôle supplémentaire, et tout rôle supplémentaire sur un compte Admin", async (t) => {
+  t.mock.method(db, 'obtenirKnex', async () => bdAvecTransaction());
+  simulerRepository(t);
+  await assert.rejects(
+    utilisateurService.mettreAJourUtilisateur({ id: 1 }, 7, { rolesSupplementaires: ['admin'] }, 1),
+    utilisateurService.ErreurUtilisateurInvalide,
+  );
+  await assert.rejects(
+    utilisateurService.mettreAJourUtilisateur({ id: 1 }, 7, { roleCode: 'admin', rolesSupplementaires: ['rh'] }, 1),
+    utilisateurService.ErreurUtilisateurInvalide,
+  );
+});
+
+test('mettreAJourUtilisateur : un compte qui devient Admin perd ses rôles supplémentaires', async (t) => {
+  t.mock.method(db, 'obtenirKnex', async () => bdAvecTransaction());
+  const { remplacer } = simulerRepository(t);
+
+  await utilisateurService.mettreAJourUtilisateur({ id: 1 }, 7, { roleCode: 'admin' }, 1);
+
+  assert.deepEqual(remplacer.mock.calls[0].arguments.slice(1), [7, []]);
+});

@@ -16,8 +16,31 @@ function trouverParEmail(bd, entiteId, email) {
       'utilisateurs.email',
       'utilisateurs.mot_de_passe_hash',
       'roles.code as role_code',
+      'roles.libelle as role_libelle',
     )
     .first();
+}
+
+// Filtre « l'utilisateur porte l'un de ces rôles », en rôle principal OU supplémentaire. La requête doit
+// joindre `roles` sur le rôle principal (utilisateurs.role_id).
+function filtrerParRoles(requete, rolesCodes) {
+  return requete.where(function porteUnDesRoles() {
+    this.whereIn('roles.code', rolesCodes).orWhereExists(function roleSupplementaire() {
+      this.select(1)
+        .from('utilisateur_roles_supplementaires as urs')
+        .join('roles as role_supplementaire', 'role_supplementaire.id', 'urs.role_id')
+        .whereRaw('urs.utilisateur_id = utilisateurs.id')
+        .whereIn('role_supplementaire.code', rolesCodes);
+    });
+  });
+}
+
+// Codes de tous les rôles de l'utilisateur (principal en tête), en colonne `roles_codes`.
+function colonneRolesCodes(bd) {
+  return bd.raw(
+    `ARRAY[roles.code] || ARRAY(SELECT r.code FROM utilisateur_roles_supplementaires urs JOIN roles r ON r.id = urs.role_id
+       WHERE urs.utilisateur_id = utilisateurs.id ORDER BY r.id) AS roles_codes`,
+  );
 }
 
 function mettreAJourDerniereConnexion(bd, utilisateurId, date) {
@@ -43,8 +66,32 @@ function listerUtilisateurs(bd, entiteId) {
       'utilisateurs.date_creation',
       'roles.code as role_code',
       'roles.libelle as role_libelle',
+      bd.raw(
+        `COALESCE((SELECT json_agg(json_build_object('code', r.code, 'libelle', r.libelle) ORDER BY r.id)
+           FROM utilisateur_roles_supplementaires urs JOIN roles r ON r.id = urs.role_id
+           WHERE urs.utilisateur_id = utilisateurs.id), '[]'::json) AS roles_supplementaires`,
+      ),
     )
     .orderBy('utilisateurs.nom', 'asc');
+}
+
+// Rôles supplémentaires d'un compte (migration 103), hors rôle principal.
+function listerRolesSupplementaires(bd, utilisateurId) {
+  return bd('utilisateur_roles_supplementaires')
+    .join('roles', 'roles.id', 'utilisateur_roles_supplementaires.role_id')
+    .where('utilisateur_roles_supplementaires.utilisateur_id', utilisateurId)
+    .select('roles.id', 'roles.code', 'roles.libelle')
+    .orderBy('roles.id', 'asc');
+}
+
+async function remplacerRolesSupplementaires(trx, utilisateurId, roleIds) {
+  await trx('utilisateur_roles_supplementaires').where({ utilisateur_id: utilisateurId }).del();
+  if (roleIds.length === 0) return;
+  await trx('utilisateur_roles_supplementaires').insert(roleIds.map((roleId) => ({ utilisateur_id: utilisateurId, role_id: roleId })));
+}
+
+function retirerRoleSupplementaire(trx, utilisateurId, roleId) {
+  return trx('utilisateur_roles_supplementaires').where({ utilisateur_id: utilisateurId, role_id: roleId }).del();
 }
 
 // Scopé par entiteId : un utilisateurId est un entier séquentiel, donc devinable — sans ce
@@ -60,7 +107,7 @@ function trouverUtilisateurParId(bd, entiteId, utilisateurId) {
   return bd('utilisateurs')
     .join('roles', 'roles.id', 'utilisateurs.role_id')
     .where({ 'utilisateurs.id': utilisateurId, 'utilisateurs.entite_id': entiteId })
-    .select('utilisateurs.*', 'roles.code as role_code', 'roles.libelle as role_libelle')
+    .select('utilisateurs.*', 'roles.code as role_code', 'roles.libelle as role_libelle', colonneRolesCodes(bd))
     .first();
 }
 
@@ -105,11 +152,14 @@ function listerRolesAssignables(bd) {
 // lieu par défaut du secteur (voir planificationParDefaut.js, trouverLieuParDefautPourFormateur) :
 // deux formateurs du même secteur (ex. hôtel) peuvent ainsi avoir chacun leur propre lieu par
 // défaut, ce que `lieux.par_defaut` seul (un par secteur, pas par formateur) ne permet pas.
-function listerUtilisateursParRoles(bd, entiteId, rolesCodes) {
-  return bd('utilisateurs')
+// Rôle principal OU supplémentaire : un utilisateur apparaît une fois par rôle demandé qu'il porte (ex.
+// Formateur Hôtellerie ET Formateur Tertiaire : dans les deux groupes), `role_code` valant ce rôle.
+// `par_defaut` ne vaut que pour le rôle principal (index unique par (entite_id, role_id), migration 059).
+async function listerUtilisateursParRoles(bd, entiteId, rolesCodes) {
+  const utilisateurs = await bd('utilisateurs')
     .join('roles', 'roles.id', 'utilisateurs.role_id')
     .where({ 'utilisateurs.entite_id': entiteId, 'utilisateurs.actif': true })
-    .whereIn('roles.code', rolesCodes)
+    .modify((requete) => filtrerParRoles(requete, rolesCodes))
     .select(
       'utilisateurs.id',
       'utilisateurs.nom',
@@ -117,8 +167,27 @@ function listerUtilisateursParRoles(bd, entiteId, rolesCodes) {
       'roles.code as role_code',
       'utilisateurs.par_defaut',
       'utilisateurs.lieu_par_defaut_id',
+      colonneRolesCodes(bd),
     )
     .orderBy('utilisateurs.nom', 'asc');
+  return utilisateurs.flatMap(({ roles_codes: rolesDuCompte, ...utilisateur }) =>
+    (rolesDuCompte ?? [utilisateur.role_code])
+      .filter((code) => rolesCodes.includes(code))
+      .map((code) => ({ ...utilisateur, role_code: code, par_defaut: code === utilisateur.role_code && utilisateur.par_defaut })),
+  );
+}
+
+// Rôle évaluateur (Formateur Hôtellerie / Tertiaire) du formateur d'un rendez-vous, en colonne `alias` :
+// son rôle principal s'il en est un, sinon son premier rôle supplémentaire évaluateur. La requête doit
+// joindre `utilisateurs` (le formateur) et `roles` sur son rôle principal.
+function colonneRoleEvaluateur(bd, alias) {
+  return bd.raw(
+    `CASE WHEN roles.code IN ('formateur', 'inspecteur') THEN roles.code
+       ELSE (SELECT r.code FROM utilisateur_roles_supplementaires urs JOIN roles r ON r.id = urs.role_id
+             WHERE urs.utilisateur_id = utilisateurs.id AND r.code IN ('formateur', 'inspecteur') ORDER BY r.id LIMIT 1)
+     END AS ??`,
+    [alias],
+  );
 }
 
 // Bascule transactionnelle de l'utilisateur par défaut d'un rôle (migration 059) — même patron que
@@ -172,7 +241,13 @@ module.exports = {
   trouverUtilisateurParId,
   trouverUtilisateurParEmailGlobal,
   trouverRoleParCode,
+  filtrerParRoles,
+  colonneRolesCodes,
+  colonneRoleEvaluateur,
   listerRolesAssignables,
+  listerRolesSupplementaires,
+  remplacerRolesSupplementaires,
+  retirerRoleSupplementaire,
   listerUtilisateursParRoles,
   definirUtilisateurParDefaut,
   definirLieuParDefautUtilisateur,

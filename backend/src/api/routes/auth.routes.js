@@ -5,8 +5,8 @@ const journalAudit = require('../../core/audit/journalAudit');
 const { obtenirKnex } = require('../../db/knex');
 const { limiteurConnexion } = require('../middlewares/rateLimiter');
 const { requireAuth } = require('../middlewares/auth.middleware');
-const { permissionsDuRole } = require('../../core/auth/permissions');
-const { perimetreDossiersPourRole } = require('../../core/auth/perimetreDossiers');
+const { permissionsDesRoles, rolesDeLUtilisateur } = require('../../core/auth/permissions');
+const { perimetreDossiersPourRole, rolePerimetreDossiers } = require('../../core/auth/perimetreDossiers');
 
 const router = Router();
 
@@ -14,9 +14,18 @@ const router = Router();
 // chaque réponse, jamais stocké en session — un changement de droits s'applique donc sans
 // reconnexion. Le front s'en sert uniquement pour l'affichage ; les routes revérifient tout.
 function utilisateurPourClient(utilisateur) {
-  // `secteurImpose` : secteur ('hotel' | 'bureau') auquel le rôle est limité (périmètre de dossiers), null
-  // sinon ; le front n'y lit que quoi masquer (pastilles de secteur, métiers), le serveur reste seul juge.
-  return { ...utilisateur, permissions: permissionsDuRole(utilisateur.roleCode), secteurImpose: perimetreDossiersPourRole(utilisateur.roleCode)?.typePoste ?? null };
+  // `secteurImpose` : secteur ('hotel' | 'bureau') auquel les rôles sont limités (périmètre de dossiers),
+  // null sinon ; `rolePerimetre` : rôle dont le périmètre s'applique (null : aucun, ou plusieurs combinés).
+  // Le front n'y lit que quoi masquer (pastilles de secteur, métiers), le serveur reste seul juge.
+  const rolesCodes = rolesDeLUtilisateur(utilisateur);
+  const perimetre = perimetreDossiersPourRole(rolesCodes);
+  return {
+    ...utilisateur,
+    rolesCodes,
+    permissions: permissionsDesRoles(rolesCodes),
+    secteurImpose: perimetre?.typePoste ?? null,
+    rolePerimetre: rolePerimetreDossiers(rolesCodes),
+  };
 }
 
 const connexionSchema = z.object({

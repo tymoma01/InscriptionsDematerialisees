@@ -482,6 +482,51 @@
   color: var(--couleur-texte-secondaire);
 }
 
+/* Rôles supplémentaires : cases à cocher sur plusieurs colonnes. */
+.formulaire-utilisateur__roles-supplementaires {
+  width: 100%;
+  margin: 0;
+  padding: var(--espace-petit) var(--espace-moyen) var(--espace-moyen);
+  border: 1px solid var(--couleur-bordure);
+  border-radius: var(--rayon-bordure);
+}
+
+.formulaire-utilisateur__roles-supplementaires legend {
+  padding: 0 0.3rem;
+  color: var(--couleur-texte);
+}
+
+.formulaire-utilisateur__aide {
+  margin: 0 0 var(--espace-petit);
+  color: var(--couleur-texte-secondaire);
+  font-size: 0.85rem;
+}
+
+.formulaire-utilisateur__cases {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--espace-petit);
+}
+
+.formulaire-utilisateur label.formulaire-utilisateur__case {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+}
+
+.formulaire-utilisateur__case input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* Rôle principal puis rôles supplémentaires (« + Admin »). */
+.table-utilisateurs__roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
 .formulaire-utilisateur [role='alert'] {
   color: var(--couleur-erreur);
   font-size: 0.875rem;

@@ -429,7 +429,8 @@ export default function TableauDossiersSelectionnes({
   // Inspecteur Hôtellerie : tout est déjà Hôtellerie (pastilles de secteur masquées) ;
   // lien vers la fiche seulement pour un dossier de son périmètre, sinon numéro sans lien.
   const { utilisateur } = useSession();
-  const estInspecteurHotellerie = utilisateur?.roleCode === ROLE_INSPECTEUR_HOTELLERIE;
+  // Périmètre de l'Inspecteur appliqué seul (un autre rôle du compte l'élargit, voir rolePerimetre).
+  const estInspecteurHotellerie = utilisateur?.rolePerimetre === ROLE_INSPECTEUR_HOTELLERIE;
   const ficheAccessible = (dossier) =>
     !estInspecteurHotellerie ||
     STATUTS_PERIMETRE_INSPECTEUR_HOTELLERIE.includes(dossier.statut_code) ||

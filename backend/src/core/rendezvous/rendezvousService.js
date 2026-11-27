@@ -8,6 +8,8 @@ const lieuRepository = require('../lieux/lieuRepository');
 const graphCalendarService = require('../../integrations/calendrier/graphCalendarService');
 const { DUREE_TEST_MINUTES } = require('../../integrations/notifications/generateurIcs');
 const { ROLES } = require('../auth/rbac');
+const { rolesAvecPermission } = require('../auth/permissions');
+const { avecRoleEvaluateur, secteurDuDossier } = require('./roleEvaluateur');
 const env = require('../../config/env');
 
 const CATEGORIE_MOTIF_DESISTEMENT = 'desistement';
@@ -353,12 +355,15 @@ async function listerMotifsDesistement(entite) {
 // assigné devienne Hôtellerie (postes modifiés après coup via "Modifier", dossier sans poste au
 // moment de l'assignation). Tous les autres rôles : formateurId demandé par le client, aucun filtre
 // de secteur.
+// Plusieurs rôles (`roleCode` peut être la liste des rôles) : une restriction ne s'applique que si TOUS
+// les rôles qui donnent accès à cette liste l'imposent (union des droits).
 function filtresListeRendezvousTestParRole({ roleCode, utilisateurId, formateurIdDemande }) {
-  const estFormateurOuInspecteur = [ROLES.FORMATEUR, ROLES.INSPECTEUR].includes(roleCode);
+  const roles = rolesAvecPermission(roleCode, 'consultationRendezvousTest');
+  const tousParmi = (codes) => roles.length > 0 && roles.every((code) => codes.includes(code));
   return {
-    formateurId: estFormateurOuInspecteur ? utilisateurId : formateurIdDemande,
+    formateurId: tousParmi([ROLES.FORMATEUR, ROLES.INSPECTEUR]) ? utilisateurId : formateurIdDemande,
     // Formateur Tertiaire et Planning Tertiaire : secteur Tertiaire uniquement.
-    typePoste: [ROLES.INSPECTEUR, ROLES.PLANNING_TERTIAIRE].includes(roleCode) ? 'bureau' : null,
+    typePoste: tousParmi([ROLES.INSPECTEUR, ROLES.PLANNING_TERTIAIRE]) ? 'bureau' : null,
   };
 }
 
@@ -521,8 +526,8 @@ async function listerHistoriqueRendezvousDossiers(entite, dossierIds) {
 // à filtrer les événements retournés, qui reflètent désormais toute l'activité du département.
 async function obtenirDisponibilitesFormateur(entite, { formateurId, debut, fin }) {
   const bd = await db.obtenirKnex();
-  const utilisateur = await utilisateurRepository.trouverUtilisateurParId(bd, entite.id, formateurId);
-  if (!utilisateur || ![ROLES.FORMATEUR, ROLES.INSPECTEUR].includes(utilisateur.role_code)) {
+  const utilisateur = avecRoleEvaluateur(await utilisateurRepository.trouverUtilisateurParId(bd, entite.id, formateurId));
+  if (!utilisateur) {
     throw new ErreurFormateurInvalide(
       `Utilisateur "${formateurId}" introuvable ou n'a pas le rôle formateur/inspecteur pour l'entité « ${entite.code} ».`,
     );
@@ -582,11 +587,12 @@ async function creerRendezvous(
   let formateurIdValide = null;
   let formateur = null;
   if (formateurId != null) {
-    formateur = await utilisateurRepository.trouverUtilisateurParId(bd, entite.id, formateurId);
     // INSPECTEUR accepté ici aussi (assignation à un test bureau) — le champ reste nommé
     // formateur_id en base (colonne historique, voir migration 018), mais porte indifféremment un
-    // formateur (hôtel) ou un inspecteur (bureau) depuis l'ajout de ce second rôle.
-    if (!formateur || ![ROLES.FORMATEUR, ROLES.INSPECTEUR].includes(formateur.role_code)) {
+    // formateur (hôtel) ou un inspecteur (bureau) depuis l'ajout de ce second rôle. Rôle principal ou
+    // supplémentaire ; qui porte les deux est vu sous celui du secteur du dossier.
+    formateur = avecRoleEvaluateur(await utilisateurRepository.trouverUtilisateurParId(bd, entite.id, formateurId), secteurDuDossier(dossier));
+    if (!formateur) {
       throw new ErreurFormateurInvalide(
         `Utilisateur "${formateurId}" introuvable ou n'a pas le rôle formateur/inspecteur pour l'entité « ${entite.code} ».`,
       );

@@ -6,6 +6,26 @@ export function peut(utilisateur, cle) {
   return Boolean(utilisateur?.permissions?.includes(cle));
 }
 
+// Tous les rôles du compte (principal + supplémentaires). Comparer un rôle n'est admis que pour désigner
+// l'espace propre d'un rôle (pages Formateur/Inspecteur), jamais pour décider d'un droit (voir `peut`).
+export function rolesDe(utilisateur) {
+  if (utilisateur?.rolesCodes?.length) return utilisateur.rolesCodes;
+  return utilisateur?.roleCode ? [utilisateur.roleCode] : [];
+}
+
+export function aLeRole(utilisateur, code) {
+  return rolesDe(utilisateur).includes(code);
+}
+
+// Espace d'évaluation (« formateur » ou « inspecteur ») : celui demandé s'il en est un (vue de l'Admin),
+// sinon celui du compte — Formateur Hôtellerie en priorité quand il porte les deux (le serveur lui
+// renvoie de toute façon les deux secteurs).
+export function espaceEvaluation(roleCode, utilisateur) {
+  if (roleCode === 'formateur' || roleCode === 'inspecteur') return roleCode;
+  if (aLeRole(utilisateur, 'formateur')) return 'formateur';
+  return aLeRole(utilisateur, 'inspecteur') ? 'inspecteur' : 'formateur';
+}
+
 // Code du rôle Inspecteur (affiché « Inspecteur », code technique distinct de 'inspecteur') —
 // utilisé pour adapter l'affichage à son périmètre, jamais pour décider d'un droit.
 export const ROLE_INSPECTEUR_HOTELLERIE = 'inspecteur_hotellerie';

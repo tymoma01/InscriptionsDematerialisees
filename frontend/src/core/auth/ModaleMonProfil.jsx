@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { obtenirMonProfil, mettreAJourMonProfil } from '../../services/moiService';
+import { useSession } from './useSession';
 import './ModaleMonProfil.css';
 
 // Self-service "Mon profil" (audit 2026-08-28, formateur/inspecteur en premier usage, voir
@@ -13,6 +14,7 @@ import './ModaleMonProfil.css';
 // changé ou non. Même patron de modale que ModaleRelanceGroupee.jsx (fond plein écran, carte
 // centrée), dupliqué plutôt que partagé (voir CLAUDE.md, conventions du projet).
 export default function ModaleMonProfil({ onFermer }) {
+  const { utilisateur: session } = useSession();
   const [profil, setProfil] = useState(null);
   const [chargement, setChargement] = useState(true);
   const [erreurChargement, setErreurChargement] = useState(null);
@@ -101,7 +103,9 @@ export default function ModaleMonProfil({ onFermer }) {
               </div>
               <div className="modale-mon-profil__ligne">
                 <span className="modale-mon-profil__libelle">Rôle</span>
-                <span className="modale-mon-profil__valeur">{profil.roleLibelle ?? profil.roleCode}</span>
+                <span className="modale-mon-profil__valeur">
+                  {session?.roles?.length ? session.roles.map((role) => role.libelle).join(', ') : (profil.roleLibelle ?? profil.roleCode)}
+                </span>
               </div>
             </div>
 
@@ -119,7 +123,7 @@ export default function ModaleMonProfil({ onFermer }) {
                   pages/coordination/Planification.jsx (estFormateurOuInspecteur). Champ
                   Téléphone/bouton Enregistrer ci-dessus restent affichés pour tous les rôles —
                   seule cette case est concernée. */}
-              {['formateur', 'inspecteur'].includes(profil.roleCode) && (
+              {(profil.rolesCodes ?? [profil.roleCode]).some((code) => ['formateur', 'inspecteur'].includes(code)) && (
                 <label className="modale-mon-profil__case-preference">
                   <input
                     type="checkbox"

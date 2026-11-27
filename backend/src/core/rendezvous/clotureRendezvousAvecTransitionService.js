@@ -3,6 +3,7 @@ const rendezvousService = require('./rendezvousService');
 const rendezvousRepository = require('./rendezvousRepository');
 const workflowEngine = require('../workflow/workflowEngine');
 const { ROLES } = require('../auth/rbac');
+const { aPermission, listeDeRoles } = require('../auth/permissions');
 
 // Symétrique de planificationRendezvousService.planifierRendezvousAvecTransitions (même fichier
 // voisin) : compose en une seule transaction DB (1) le passage d'UN rendez-vous à un statut donné
@@ -40,7 +41,9 @@ async function cloturerRendezvousAvecTransition(
   // ListeEvaluationsAFaire.jsx passe un rendezvousId à POST /dossiers/:id/transitions (Accueil/
   // Coordination gère les rendez-vous via PATCH /rendezvous/:id, rendezvousService.
   // changerStatutRendezvous appelé directement, voir rendezvous.routes.js — jamais ce chemin-ci).
-  if (rendezvousId && roleCode === ROLES.FORMATEUR) {
+  // Plusieurs rôles : la garde ne s'applique que si aucun rôle ne permet de traiter le rendez-vous d'un autre.
+  const roles = listeDeRoles(roleCode);
+  if (rendezvousId && roles.includes(ROLES.FORMATEUR) && !roles.some((code) => code !== ROLES.FORMATEUR && aPermission(code, 'gestionTransitions'))) {
     const rendezvousActuel = await rendezvousRepository.trouverRendezvousParId(bd, entite.id, rendezvousId);
     if (rendezvousActuel && rendezvousActuel.formateur_id !== utilisateurId) {
       throw new Error("Ce rendez-vous n'est pas assigné à ce formateur.");

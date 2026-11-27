@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSession } from '../../core/auth/useSession';
+import { aLeRole } from '../../core/auth/permissions';
 import EnTeteBackOffice from '../../core/auth/EnTeteBackOffice';
 import PageBackOffice from '../../core/backOffice/PageBackOffice';
 import StatutBadge from '../../core/workflow/StatutBadge';
@@ -166,7 +167,7 @@ export default function SuiviFormation() {
 
   // Inspecteur retiré (audit 2026-09-26, règle métier confirmée : aucun dossier Tertiaire ne
   // passe en formation) — voir le commentaire d'en-tête de ce fichier.
-  const accesComplet = ['formateur', 'admin'].includes(utilisateur?.roleCode);
+  const accesComplet = aLeRole(utilisateur, 'formateur') || aLeRole(utilisateur, 'admin');
 
   useEffect(() => {
     let annule = false;

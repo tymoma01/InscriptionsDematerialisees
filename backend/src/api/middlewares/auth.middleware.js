@@ -1,3 +1,5 @@
+const { rolesDeLUtilisateur } = require('../../core/auth/permissions');
+
 // Middleware d'authentification par session — à monter après entiteContext (qui résout
 // req.entite, voir entiteContext.middleware.js) et après le middleware express-session
 // (voir core/auth/session.js, monté globalement dans app.js). Bloque toute requête sans
@@ -18,7 +20,7 @@ function requireAuth(req, res, next) {
     return res.status(403).json({ erreur: "Cette session n'est pas valide pour cette entité." });
   }
 
-  req.utilisateur = utilisateur;
+  req.utilisateur = { ...utilisateur, rolesCodes: rolesDeLUtilisateur(utilisateur) };
   next();
 }
 

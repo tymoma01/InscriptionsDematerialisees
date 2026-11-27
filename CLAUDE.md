@@ -63,6 +63,8 @@ Authentification par **session serveur** (pas de JWT) :
 - **Formateur** : reçoit les notifications de test, évalue les candidats, valide/invalide le test
 - **Admin** : gestion globale, configuration de l'entité (workflow, blocs de formulaire), **export groupé (ZIP) des pièces justificatives d'un candidat** (voir Recruteur ci-dessus)
 
+**Rôles supplémentaires** (migration 103, table `utilisateur_roles_supplementaires`) : un compte peut porter d'autres rôles en plus de son rôle principal (ex. un Planning Hôtellerie qui a aussi le rôle RH), attribués depuis Comptes utilisateurs. L'Admin est exclu dans les deux sens (il a déjà tous les droits). **Cumul, pas de bascule** : le compte a l'union des droits et des onglets de tous ses rôles. La session porte `roleCode` (rôle principal : écran d'accueil) et `rolesCodes` (tous) ; les routes transmettent `rolesDe(req.utilisateur)` aux règles métier, qui acceptent un code ou une liste. Une restriction (périmètre de dossiers, entité DPAE, « ses propres rendez-vous ») ne s'applique que si tous les rôles concernés l'imposent ; `entiteDuRole(roles, cle)` ne considère que les rôles qui ont la permission en jeu. Un Formateur en rôle supplémentaire est assignable aux tests (`roleEvaluateur.js`). Les rôles sont lus à la connexion.
+
 HTTPS recommandé même en usage intranet local (reverse proxy avec certificat, même auto-signé).
 
 ## Parcours fonctionnel cible (configuration ACCECIT)

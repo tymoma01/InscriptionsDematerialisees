@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { rolesDe } = require('../../core/auth/permissions');
 const { z } = require('zod');
 // Même interop CJS/ESM que pieces.routes.js (archiver@8, voir son commentaire d'en-tête) —
 // utilisée ici pour l'export ZIP groupé (GET /pieces/export-zip-groupe ci-dessous).
@@ -96,7 +97,7 @@ router.get('/', requirePermission('listeDossiers'), async (req, res, next) => {
       dispoDebut,
       // null pour tous les rôles sauf ceux à périmètre restreint (Inspecteur Hôtellerie) ; `?vue=` n'est
       // pris en compte que pour l'Admin (onglet « Vue Inspecteur Hôtellerie »).
-      perimetre: perimetreDossiersPourRequete(req.utilisateur.roleCode, req.query.vue),
+      perimetre: perimetreDossiersPourRequete(rolesDe(req.utilisateur), req.query.vue),
     });
     res.json(dossiers);
   } catch (erreur) {
@@ -218,7 +219,7 @@ router.get('/pieces/export-zip-groupe', requirePermission('exportPiecesGroupe'),
   try {
     const { dossierIds } = exportZipGroupeQuerySchema.parse(req.query);
     // Rôle limité à une entité : un dossier hors périmètre dans la sélection refuse tout l'export.
-    const refus = await messageRefusListeDossiers(await db.obtenirKnex(), req.entite.id, dossierIds, perimetreDossiersPourRole(req.utilisateur.roleCode));
+    const refus = await messageRefusListeDossiers(await db.obtenirKnex(), req.entite.id, dossierIds, perimetreDossiersPourRole(rolesDe(req.utilisateur)));
     if (refus) return res.status(403).json({ erreur: refus });
     const resumes = await dossierService.listerResumesParIds(req.entite, dossierIds);
     const resumeParId = new Map(resumes.map((resume) => [resume.id, resume]));
@@ -357,7 +358,7 @@ router.get('/rendezvous', requirePermission('consultationRendezvousTest'), async
     // Formateur/Inspecteur limités à leurs propres rendez-vous, Inspecteur limité en plus au
     // secteur Tertiaire — voir rendezvousService.filtresListeRendezvousTestParRole.
     const filtresRole = rendezvousService.filtresListeRendezvousTestParRole({
-      roleCode: req.utilisateur.roleCode,
+      roleCode: rolesDe(req.utilisateur),
       utilisateurId: req.utilisateur.id,
       formateurIdDemande: formateurId,
     });
@@ -403,7 +404,7 @@ const historiqueRendezvousQuerySchema = z.object({
 router.get('/rendezvous/historique', requirePermission('consultationDossiers'), async (req, res, next) => {
   try {
     const { dossierIds } = historiqueRendezvousQuerySchema.parse(req.query);
-    const refus = await messageRefusListeDossiers(await db.obtenirKnex(), req.entite.id, dossierIds, perimetreDossiersPourRole(req.utilisateur.roleCode));
+    const refus = await messageRefusListeDossiers(await db.obtenirKnex(), req.entite.id, dossierIds, perimetreDossiersPourRole(rolesDe(req.utilisateur)));
     if (refus) return res.status(403).json({ erreur: refus });
     const historique = await rendezvousService.listerHistoriqueRendezvousDossiers(req.entite, dossierIds);
     res.json(historique);

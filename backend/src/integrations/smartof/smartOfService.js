@@ -28,7 +28,10 @@ async function envoyerCandidatEnFormation(entite, { dossierId, roleCode }) {
   }
 
   try {
-    const customIdEntreprise = entite.smartof_config?.entreprises_par_role?.[roleCode];
+    // `roleCode` : un code ou une liste de rôles (le premier qui a une entreprise configurée).
+    const entreprisesParRole = entite.smartof_config?.entreprises_par_role ?? {};
+    const roleEntreprise = [].concat(roleCode).find((code) => entreprisesParRole[code]) ?? roleCode;
+    const customIdEntreprise = entreprisesParRole[roleEntreprise];
     if (!customIdEntreprise) {
       console.error(
         `SmartOF : aucune entreprise configurée pour le rôle "${roleCode}" (entite.smartof_config.entreprises_par_role, entité « ${entite.code} ») — dossier #${dossierId} non envoyé.`,

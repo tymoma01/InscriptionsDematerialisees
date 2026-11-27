@@ -19,12 +19,12 @@ vi.mock('../../core/dpae/TelechargementPdfDpae', () => ({
 }));
 
 const require = createRequire(import.meta.url);
-const { permissionsDuRole } = require('../../../../backend/src/core/auth/permissions.js');
+const { permissionsDesRoles } = require('../../../../backend/src/core/auth/permissions.js');
 
 afterEach(cleanup);
 
 function afficher(roleCode) {
-  useSession.mockReturnValue({ utilisateur: { roleCode, permissions: permissionsDuRole(roleCode) }, chargement: false });
+  useSession.mockReturnValue({ utilisateur: { roleCode, permissions: permissionsDesRoles(roleCode) }, chargement: false });
   render(
     <MemoryRouter>
       <TraitementDpae />

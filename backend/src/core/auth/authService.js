@@ -16,7 +16,15 @@ function hachageFactice() {
 // Payload minimal persisté en session — jamais le hash du mot de passe, jamais un champ que le
 // client pourrait vouloir falsifier (c'est justement ce que corrige cette brique : uploadedBy
 // vient désormais de req.session.utilisateur.id, pas du body, voir pieces.routes.js).
-function construireUtilisateurSession(utilisateur) {
+// `roleCode` : rôle principal (écran d'accueil, libellé affiché). `rolesCodes` : TOUS les rôles du compte
+// (principal en tête, puis rôles supplémentaires) — c'est sur eux que portent les droits (union, voir
+// permissions.js). Les rôles sont lus à la connexion : un changement fait par l'admin s'applique à la
+// connexion suivante, comme pour le rôle principal.
+function construireUtilisateurSession(utilisateur, rolesSupplementaires = []) {
+  const roles = [
+    { code: utilisateur.role_code, libelle: utilisateur.role_libelle },
+    ...rolesSupplementaires.map(({ code, libelle }) => ({ code, libelle })),
+  ];
   return {
     id: utilisateur.id,
     entiteId: utilisateur.entite_id,
@@ -24,6 +32,8 @@ function construireUtilisateurSession(utilisateur) {
     prenom: utilisateur.prenom,
     email: utilisateur.email,
     roleCode: utilisateur.role_code,
+    rolesCodes: roles.map((role) => role.code),
+    roles,
   };
 }
 
@@ -43,7 +53,7 @@ async function connecter(entite, { email, motDePasse }) {
   }
 
   await utilisateurRepository.mettreAJourDerniereConnexion(bd, utilisateur.id, new Date());
-  return construireUtilisateurSession(utilisateur);
+  return construireUtilisateurSession(utilisateur, await utilisateurRepository.listerRolesSupplementaires(bd, utilisateur.id));
 }
 
 module.exports = { connecter, construireUtilisateurSession };

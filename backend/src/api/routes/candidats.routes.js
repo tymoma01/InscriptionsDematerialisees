@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { rolesDe } = require('../../core/auth/permissions');
 const { z } = require('zod');
 const {
   inscrireCandidat,
@@ -40,7 +41,7 @@ router.get('/recherche', requireAuth, requirePermission('rechercheCandidats'), a
   try {
     const texte = typeof req.query.q === 'string' ? req.query.q : '';
     // Planning Tertiaire et Formateur Tertiaire ne retrouvent que les candidats du Tertiaire.
-    const typePoste = entiteDpae.entiteDuRole(req.utilisateur.roleCode) === ENTITES.TERTIAIRE ? 'bureau' : null;
+    const typePoste = entiteDpae.entiteDuRole(rolesDe(req.utilisateur), 'rechercheCandidats') === ENTITES.TERTIAIRE ? 'bureau' : null;
     const candidats = await dossierService.rechercherCandidats(req.entite, texte, { typePoste });
     res.json(candidats);
   } catch (erreur) {

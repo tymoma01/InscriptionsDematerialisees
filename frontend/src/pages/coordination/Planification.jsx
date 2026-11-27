@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSession } from '../../core/auth/useSession';
+import { rolesDe } from '../../core/auth/permissions';
 import EnTeteBackOffice from '../../core/auth/EnTeteBackOffice';
 import PageBackOffice from '../../core/backOffice/PageBackOffice';
 import IndicateurDefilementHorizontal from '../../core/backOffice/IndicateurDefilementHorizontal';
@@ -68,11 +69,15 @@ export default function Planification() {
   // périmètre pour ces deux rôles (accès à /coordination/dossiers/:id/relances non accordé côté
   // back pour Formateur/Inspecteur — rendezvous.routes.js/relances.routes.js restent réservés à
   // Accueil/Coordination/Recruteur/Admin, décision volontairement non étendue ici).
-  const estFormateurOuInspecteur = ['formateur', 'inspecteur'].includes(utilisateur?.roleCode);
+  // Compte sans autre rôle que Formateur/Inspecteur (même règle que le serveur, qui ne restreint que si
+  // tous ses rôles l'imposent).
+  const estFormateurOuInspecteur = rolesDe(utilisateur).length > 0 && rolesDe(utilisateur).every((code) => ['formateur', 'inspecteur'].includes(code));
   // Inspecteur seul : le serveur ne lui renvoie plus que des rendez-vous
   // Tertiaire (typePoste 'bureau', voir rendezvousService.filtresListeRendezvousTestParRole) — le
   // groupe "Secteur" n'a donc plus rien à filtrer pour lui et est masqué (voir le panneau plus bas).
-  const estInspecteur = utilisateur?.roleCode === 'inspecteur' || utilisateur?.secteurImpose === 'bureau';
+  const estInspecteur =
+    (rolesDe(utilisateur).length > 0 && rolesDe(utilisateur).every((code) => ['inspecteur', 'planning_tertiaire'].includes(code))) ||
+    utilisateur?.secteurImpose === 'bureau';
 
   const [rendezvous, setRendezvous] = useState([]);
   const [chargement, setChargement] = useState(true);
