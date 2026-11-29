@@ -109,6 +109,16 @@ export async function reactiverDemande(demandeId, version) {
   await api.patch(`/dpae/${demandeId}/reactiver`, { version });
 }
 
+// « Validée » -> « Traitée » (RH, Admin).
+export async function traiterDemande(demandeId, version) {
+  await api.patch(`/dpae/${demandeId}/traiter`, { version });
+}
+
+// « Traitée » -> « Validée » (Admin seulement).
+export async function repasserDemandeEnValidee(demandeId, version) {
+  await api.patch(`/dpae/${demandeId}/repasser-validee`, { version });
+}
+
 // « En attente » -> « À traiter » (renvoi à la RH une fois la demande complétée).
 export async function retransmettreDemandeALaRh(demandeId, version) {
   await api.patch(`/dpae/${demandeId}/retransmettre-rh`, { version });

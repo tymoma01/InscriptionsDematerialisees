@@ -49,6 +49,7 @@ const LIBELLE_PAR_STATUT = {
   envoyee: 'À traiter',
   en_attente: 'En attente',
   validee: 'Validée',
+  traitee: 'Traitée',
   rejetee: 'Rejetée',
 };
 
@@ -175,7 +176,9 @@ function sectionsDemande(demande) {
       ligne('Reçue le', formaterDateHeure(demande.date_creation)),
       ligne('Demandée par', `${demande.demandeur_prenom} ${demande.demandeur_nom}`),
       demande.date_traitement &&
-        ligne('Traitée le', `${formaterDateHeure(demande.date_traitement)} par ${demande.traitant_prenom} ${demande.traitant_nom}`),
+        ligne('Décidée le', `${formaterDateHeure(demande.date_traitement)} par ${demande.traitant_prenom} ${demande.traitant_nom}`),
+      demande.date_traitee &&
+        ligne('Traitée le', `${formaterDateHeure(demande.date_traitee)} par ${demande.traitee_par_prenom} ${demande.traitee_par_nom}`),
       demande.statut === 'en_attente' &&
         demande.date_mise_en_attente &&
         ligne('Mise en attente le', formaterDateHeure(demande.date_mise_en_attente)),
@@ -279,7 +282,8 @@ function sectionsDemandeTertiaire(demande) {
       ligneTertiaire('Type', LIBELLE_PAR_TYPE[demande.type_demande] ?? demande.type_demande),
       ligneTertiaire('Reçue le', formaterDateHeure(demande.date_creation)),
       ligneTertiaire('Demandée par', `${demande.demandeur_prenom} ${demande.demandeur_nom}`),
-      ...(demande.date_traitement ? [ligneTertiaire('Traitée le', `${formaterDateHeure(demande.date_traitement)} par ${demande.traitant_prenom} ${demande.traitant_nom}`)] : []),
+      ...(demande.date_traitement ? [ligneTertiaire('Décidée le', `${formaterDateHeure(demande.date_traitement)} par ${demande.traitant_prenom} ${demande.traitant_nom}`)] : []),
+      ...(demande.date_traitee ? [ligneTertiaire('Traitée le', `${formaterDateHeure(demande.date_traitee)} par ${demande.traitee_par_prenom} ${demande.traitee_par_nom}`)] : []),
     ],
   });
   sections.push({
@@ -363,6 +367,7 @@ const COULEURS_STATUT = {
   envoyee: { fond: '#fdf3e2', texte: '#92620a', bordure: '#f3d9a4' },
   en_attente: { fond: '#e8eef4', texte: '#3f5368', bordure: '#b9c7d6' },
   validee: { fond: '#e6f4ea', texte: '#1e7e34', bordure: '#b8e2c4' },
+  traitee: { fond: '#e3eefb', texte: '#1a5a9e', bordure: '#b7d3f2' },
   rejetee: { fond: '#fbeae8', texte: '#c0392b', bordure: '#f1c3bd' },
 };
 

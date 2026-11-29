@@ -12,6 +12,12 @@
   margin-bottom: var(--espace-moyen);
 }
 
+.page-detail-dpae__entete > div {
+  /* Pleine largeur : « DPAE traitée » s'aligne à droite de la ligne du statut et du PDF. */
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
 .page-detail-dpae__entete h1 {
   color: var(--couleur-back-office);
   margin: 0.3rem 0 0.5rem;
@@ -31,6 +37,38 @@
   align-items: center;
   gap: var(--espace-petit);
   flex-wrap: wrap;
+}
+
+/* « DPAE traitée » : même apparence que la pastille de statut « À traiter » (variables --statut-attente-*),
+   en version bouton, alignée à droite de la ligne du statut et du téléchargement PDF. À largeur étroite,
+   la ligne passe à la ligne suivante sans chevauchement (flex-wrap). */
+.page-detail-dpae__traitee {
+  margin-left: auto;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--statut-attente-bordure);
+  border-radius: 999px;
+  background-color: var(--statut-attente-fond);
+  color: var(--statut-attente-texte);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.page-detail-dpae__traitee:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.page-detail-dpae__traitee:focus-visible {
+  outline: 3px solid var(--statut-attente-texte);
+  outline-offset: 2px;
+}
+
+.page-detail-dpae__traitee:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .page-detail-dpae__lien-candidat {

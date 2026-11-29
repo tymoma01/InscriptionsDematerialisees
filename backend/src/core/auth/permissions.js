@@ -116,6 +116,8 @@ const PERMISSIONS = {
   dpaeRetransmissionRhToutes: [...PLANNINGS, ADMIN],
   // Réactiver une demande classée sans suite : l'Admin seulement.
   dpaeReactivation: [ADMIN],
+  // Repasser une demande « Traitée » en « Validée » : l'Admin seulement.
+  dpaeRetourValidee: [ADMIN],
   // Notes d'une demande : tous les rôles de consultation ; l'auteur seulement sur ses propres
   // demandes (dpaeNotesToutes pour les autres).
   dpaeNotes: [ADMIN, RH, ...PLANNINGS, INSPECTEUR_HOTELLERIE, INSPECTEUR],

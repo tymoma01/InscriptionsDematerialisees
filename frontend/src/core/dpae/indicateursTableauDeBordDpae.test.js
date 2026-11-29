@@ -53,8 +53,8 @@ const parType = (prefixe) => [...indicateurs.values()].filter((indicateur) => in
 describe('Nombre de demandes listées = nombre affiché, pour chaque type d’indicateur', () => {
   for (const [type, attendus] of [
     ['total', 1],
-    ['statut', 7],
-    ['evolution', 14],
+    ['statut', 8],
+    ['evolution', 16],
     ['tardives', 1],
     ['contrat', 4],
     ['motif', 3],

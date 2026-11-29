@@ -416,6 +416,7 @@ export default function TableauDeBordDpae() {
                   key={s.code}
                   valeur={t.activite.parStatut[s.code] ?? 0}
                   libelle={s.libellePluriel}
+                  precision={s.code === 'validee' ? 'à marquer comme traitées' : undefined}
                   variante={s.variante}
                   {...proprietesTuile(`statut:${s.code}`)}
                 />

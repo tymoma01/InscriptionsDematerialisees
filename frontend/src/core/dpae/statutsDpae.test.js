@@ -26,6 +26,7 @@ describe('statutsDpae (miroir du serveur)', () => {
       'envoyee',
       'en_attente',
       'validee',
+      'traitee',
       'rejetee',
       'classee_sans_suite',
     ]);
@@ -57,7 +58,7 @@ describe('statutsDpae (miroir du serveur)', () => {
   });
 
   it('la RH ne se voit proposer aucun statut d’avant l’envoi à la RH', () => {
-    expect(statutsVisibles(false).map((statut) => statut.code)).toEqual(['envoyee', 'en_attente', 'validee', 'rejetee', 'classee_sans_suite']);
+    expect(statutsVisibles(false).map((statut) => statut.code)).toEqual(['envoyee', 'en_attente', 'validee', 'traitee', 'rejetee', 'classee_sans_suite']);
     expect(statutsVisibles(true)).toBe(STATUTS_DPAE);
   });
 

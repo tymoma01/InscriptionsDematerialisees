@@ -5,7 +5,7 @@
 const db = require('../../db/knex');
 const tableauDeBordDpaeRepository = require('./tableauDeBordDpaeRepository');
 const siteAffectationRepository = require('./siteAffectationRepository');
-const { CODES_STATUTS_DPAE, STATUT_VALIDEE, STATUT_REJETEE, STATUT_CLASSEE_SANS_SUITE } = require('./statutsDpae');
+const { CODES_STATUTS_DPAE, STATUT_VALIDEE, STATUT_TRAITEE, STATUT_REJETEE, STATUT_CLASSEE_SANS_SUITE } = require('./statutsDpae');
 
 const FUSEAU = 'Europe/Paris';
 // Période par défaut : les 30 derniers jours, aujourd'hui inclus.
@@ -89,7 +89,9 @@ function construireTableauDeBord({ filtres, granularite, optionsSites, bruts, li
   // Le total ne compte pas les demandes classées sans suite (abandonnées) ; la répartition par statut les montre.
   const codesDuTotal = CODES_STATUTS_DPAE.filter((code) => code !== STATUT_CLASSEE_SANS_SUITE);
   const total = codesDuTotal.reduce((somme, code) => somme + parStatut[code], 0);
-  const decidees = parStatut[STATUT_VALIDEE] + parStatut[STATUT_REJETEE];
+  // Une demande « Traitée » a été décidée (validée) puis traitée : elle reste comptée dans les décisions.
+  const validees = parStatut[STATUT_VALIDEE] + parStatut[STATUT_TRAITEE];
+  const decidees = validees + parStatut[STATUT_REJETEE];
   const dejaEmploye = enMap(bruts.dejaEmploye.map(({ cle, nombre }) => ({ cle: String(cle), nombre })));
   const idsDejaEmploye = enMapIds(bruts.dejaEmploye.map(({ cle, ids }) => ({ cle: String(cle), ids })));
   const idsParStatut = {
@@ -133,8 +135,8 @@ function construireTableauDeBord({ filtres, granularite, optionsSites, bruts, li
     // 0 % trompeur, même règle que le taux de rejet).
     declarationsTardives: {
       nombre: valideesEnRetard.length,
-      nombreValidees: parStatut[STATUT_VALIDEE],
-      part: parStatut[STATUT_VALIDEE] > 0 ? valideesEnRetard.length / parStatut[STATUT_VALIDEE] : null,
+      nombreValidees: validees,
+      part: validees > 0 ? valideesEnRetard.length / validees : null,
       demandes: valideesEnRetard,
     },
     repartition: {

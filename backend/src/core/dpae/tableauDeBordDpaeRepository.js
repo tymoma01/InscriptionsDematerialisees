@@ -14,7 +14,7 @@
 // (maintenant AT TIME ZONE 'Europe/Paris')::date. date_debut/date_fin sont des colonnes `date`
 // (jours calendaires saisis tels quels), comparées directement à ces jours parisiens.
 
-const { STATUTS_DPAE, STATUTS_A_TRAITER_RH, STATUT_VALIDEE, STATUT_REJETEE, STATUT_CLASSEE_SANS_SUITE, listeSql } = require('./statutsDpae');
+const { STATUTS_DPAE, STATUTS_A_TRAITER_RH, STATUT_VALIDEE, STATUT_TRAITEE, STATUT_REJETEE, STATUT_CLASSEE_SANS_SUITE, listeSql } = require('./statutsDpae');
 const { exclureClasseesNonTransmises, restreindreEntiteDpae } = require('./demandeDpaeRepository');
 
 const FUSEAU = 'Europe/Paris';
@@ -154,7 +154,7 @@ function listerValideesEnRetard(bd, entiteId, filtres) {
     `SELECT ${COLONNES_LISTE},
             ((base.date_traitement AT TIME ZONE '${FUSEAU}')::date - base.date_debut)::int AS retard_jours
      FROM base
-     WHERE base.statut = '${STATUT_VALIDEE}' AND base.date_debut IS NOT NULL
+     WHERE base.statut IN ('${STATUT_VALIDEE}', '${STATUT_TRAITEE}') AND base.date_debut IS NOT NULL
        AND (base.date_traitement AT TIME ZONE '${FUSEAU}')::date > base.date_debut
      ORDER BY base.date_debut DESC, base.id DESC`,
   );

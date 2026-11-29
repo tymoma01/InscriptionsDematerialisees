@@ -12,6 +12,8 @@ export const STATUTS_DPAE = [
   { code: 'envoyee', libelle: 'À traiter', libellePluriel: 'À traiter', variante: 'attente', couleurGraphique: '#c98a0b' },
   { code: 'en_attente', libelle: 'En attente', libellePluriel: 'En attente', variante: 'bleu-gris', couleurGraphique: '#5f7a96' },
   { code: 'validee', libelle: 'Validée', libellePluriel: 'Validées', variante: 'succes', couleurGraphique: '#0ca30c' },
+  // Bleu : distinct du vert de « Validée » (les validées restent à traiter, les traitées sont terminées).
+  { code: 'traitee', libelle: 'Traitée', libellePluriel: 'Traitées', variante: 'bleu', couleurGraphique: '#1a4d8f' },
   { code: 'rejetee', libelle: 'Rejetée', libellePluriel: 'Rejetées', variante: 'echec', couleurGraphique: '#d03b3b' },
   // Statut final, gris : distinct des autres pastilles.
   { code: 'classee_sans_suite', libelle: 'Classée sans suite', libellePluriel: 'Classées sans suite', variante: 'neutre', couleurGraphique: '#8a919c' },
@@ -40,6 +42,8 @@ export const ACTION_CLASSER_SANS_SUITE = 'classer_sans_suite';
 export const ACTION_ENVOYER_AU_PLANNING = 'envoyer_au_planning';
 export const ACTION_RETRANSMETTRE_RH = 'retransmettre_rh';
 export const ACTION_REACTIVER = 'reactiver';
+export const ACTION_TRAITER = 'traiter';
+export const ACTION_REPASSER_VALIDEE = 'repasser_validee';
 
 // Transitions autorisées (action, statut de départ, statut d'arrivée) — MIROIR de la table du serveur
 // (backend/src/core/dpae/statutsDpae.js), qui reste seule juge : ici elles ne servent qu'à décider
@@ -64,6 +68,9 @@ export const TRANSITIONS_DPAE = [
   { action: ACTION_REACTIVER, de: 'classee_sans_suite', vers: 'a_valider_planning' },
   { action: ACTION_REACTIVER, de: 'classee_sans_suite', vers: 'envoyee' },
   { action: ACTION_REACTIVER, de: 'classee_sans_suite', vers: 'en_attente' },
+  // Traitement effectif d'une demande validée, et retour en arrière (Admin).
+  { action: ACTION_TRAITER, de: 'validee', vers: 'traitee' },
+  { action: ACTION_REPASSER_VALIDEE, de: 'traitee', vers: 'validee' },
   // Demande « En attente » renvoyée à la RH une fois complétée.
   { action: ACTION_RETRANSMETTRE_RH, de: 'en_attente', vers: 'envoyee' },
   // Renvoi de l'inspecteur au Planning, après correction : action explicite.
@@ -77,9 +84,10 @@ export const TRANSITIONS_DPAE = [
 
 // Statuts depuis lesquels une transition est encore possible (demande sans décision finale), déduits
 // de la table ci-dessus.
-// La réactivation d'une demande classée sans suite n'en fait pas un statut « à décider ».
+// La réactivation, le traitement effectif et son retour en arrière n'en font pas des statuts « à décider ».
+const ACTIONS_HORS_DECISION = [ACTION_REACTIVER, ACTION_TRAITER, ACTION_REPASSER_VALIDEE];
 export const STATUTS_A_DECIDER = STATUTS_DPAE.map((statut) => statut.code).filter((code) =>
-  TRANSITIONS_DPAE.some((transition) => transition.de === code && transition.action !== ACTION_REACTIVER),
+  TRANSITIONS_DPAE.some((transition) => transition.de === code && !ACTIONS_HORS_DECISION.includes(transition.action)),
 );
 
 export const transitionPossible = (action, statut) => TRANSITIONS_DPAE.some((transition) => transition.action === action && transition.de === statut);

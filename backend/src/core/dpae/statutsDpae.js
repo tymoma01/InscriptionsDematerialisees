@@ -13,6 +13,8 @@ const STATUT_ENVOYEE = 'envoyee';
 const STATUT_EN_ATTENTE = 'en_attente';
 const STATUT_VALIDEE = 'validee';
 const STATUT_REJETEE = 'rejetee';
+// Validée puis marquée comme effectivement traitée par la RH : aucune transition sortante sauf le retour Admin.
+const STATUT_TRAITEE = 'traitee';
 // Statut FINAL : demande abandonnée avant toute décision de la RH, sans transition sortante.
 const STATUT_CLASSEE_SANS_SUITE = 'classee_sans_suite';
 
@@ -24,6 +26,7 @@ const STATUTS_DPAE = Object.freeze([
   Object.freeze({ code: STATUT_ENVOYEE, libelle: 'À traiter' }),
   Object.freeze({ code: STATUT_EN_ATTENTE, libelle: 'En attente' }),
   Object.freeze({ code: STATUT_VALIDEE, libelle: 'Validée' }),
+  Object.freeze({ code: STATUT_TRAITEE, libelle: 'Traitée' }),
   Object.freeze({ code: STATUT_REJETEE, libelle: 'Rejetée' }),
   Object.freeze({ code: STATUT_CLASSEE_SANS_SUITE, libelle: 'Classée sans suite' }),
 ]);
@@ -48,6 +51,8 @@ const ACTION_CLASSER_SANS_SUITE = 'classer_sans_suite';
 const ACTION_ENVOYER_AU_PLANNING = 'envoyer_au_planning';
 const ACTION_RETRANSMETTRE_RH = 'retransmettre_rh';
 const ACTION_REACTIVER = 'reactiver';
+const ACTION_TRAITER = 'traiter';
+const ACTION_REPASSER_VALIDEE = 'repasser_validee';
 
 // Actions de décision de la RH : elles définissent les statuts « à traiter » par la RH.
 const ACTIONS_DECISION_RH = Object.freeze([ACTION_METTRE_EN_ATTENTE, ACTION_VALIDER, ACTION_REJETER]);
@@ -80,6 +85,10 @@ const TRANSITIONS = Object.freeze(
     { action: ACTION_REACTIVER, de: STATUT_CLASSEE_SANS_SUITE, vers: STATUT_A_VALIDER_PLANNING, permission: 'dpaeReactivation' },
     { action: ACTION_REACTIVER, de: STATUT_CLASSEE_SANS_SUITE, vers: STATUT_ENVOYEE, permission: 'dpaeReactivation' },
     { action: ACTION_REACTIVER, de: STATUT_CLASSEE_SANS_SUITE, vers: STATUT_EN_ATTENTE, permission: 'dpaeReactivation' },
+    // Traitement effectif d'une demande validée (RH, Admin) et retour en arrière (Admin seulement). Une demande
+    // « Traitée » n'a aucune transition « modifier » : elle n'est plus modifiable.
+    { action: ACTION_TRAITER, de: STATUT_VALIDEE, vers: STATUT_TRAITEE, permission: 'dpaeTraitementRh' },
+    { action: ACTION_REPASSER_VALIDEE, de: STATUT_TRAITEE, vers: STATUT_VALIDEE, permission: 'dpaeRetourValidee' },
     // Demande « En attente » renvoyée à la RH une fois complétée : retour dans la file « À traiter », la
     // première date d'envoi à la RH est conservée. Droit par demande (auteur, Planning, Admin) :
     // demandeDpaeService.peutRetransmettreALaRh.
@@ -100,8 +109,10 @@ const TRANSITIONS = Object.freeze(
 // Statuts depuis lesquels une transition est encore possible (demande sans décision finale) —
 // déduits de la table, jamais saisis à la main. La réactivation d'une demande classée sans suite n'en fait
 // pas un statut « à décider » (pastille d'urgence, files de travail).
+// Le traitement effectif d'une demande validée et son retour en arrière ne sont pas des décisions non plus.
+const ACTIONS_HORS_DECISION = Object.freeze([ACTION_REACTIVER, ACTION_TRAITER, ACTION_REPASSER_VALIDEE]);
 const STATUTS_A_DECIDER = Object.freeze(
-  CODES_STATUTS_DPAE.filter((code) => TRANSITIONS.some((transition) => transition.de === code && transition.action !== ACTION_REACTIVER)),
+  CODES_STATUTS_DPAE.filter((code) => TRANSITIONS.some((transition) => transition.de === code && !ACTIONS_HORS_DECISION.includes(transition.action))),
 );
 
 // Statuts sur lesquels la RH doit encore décider (file « À traiter » et « En attente »).
@@ -150,6 +161,7 @@ module.exports = {
   STATUT_EN_ATTENTE,
   STATUT_VALIDEE,
   STATUT_REJETEE,
+  STATUT_TRAITEE,
   STATUT_CLASSEE_SANS_SUITE,
   STATUT_INITIAL,
   STATUTS_AVANT_RH,
@@ -167,6 +179,8 @@ module.exports = {
   ACTION_ENVOYER_AU_PLANNING,
   ACTION_RETRANSMETTRE_RH,
   ACTION_REACTIVER,
+  ACTION_TRAITER,
+  ACTION_REPASSER_VALIDEE,
   TRANSITIONS,
   trouverTransition,
   statutRetourReactivation,

@@ -64,7 +64,7 @@ test('construireTableauDeBord : sans aucune décision, taux de rejet null (jamai
   const t = construireTableauDeBord({ filtres: {}, granularite: 'semaine', optionsSites: [], liens: [], bruts: BRUTS_VIDES });
   assert.equal(t.activite.total, 0);
   assert.equal(t.activite.tauxRejet, null);
-  assert.deepEqual(t.activite.parStatut, { a_valider_planning: 0, renvoyee_inspecteur: 0, envoyee: 0, en_attente: 0, validee: 0, rejetee: 0, classee_sans_suite: 0 });
+  assert.deepEqual(t.activite.parStatut, { a_valider_planning: 0, renvoyee_inspecteur: 0, envoyee: 0, en_attente: 0, validee: 0, traitee: 0, rejetee: 0, classee_sans_suite: 0 });
   assert.deepEqual(t.repartition.contrats, { cdd: 0, cdi: 0, avenant: 0 });
   assert.deepEqual(t.repartition.motifsCdd, { remplacement_absent: 0, surcroit_activite: 0 });
   assert.deepEqual(t.anticipation, { sous7Jours: 0, sous15Jours: 0, demandes: [] });
@@ -170,7 +170,7 @@ test('construireTableauDeBord : les demandes « En attente » comptent dans le t
       delais: { nombre_traitees: 4, moyen_heures: 10, median_heures: 8 },
     },
   });
-  assert.deepEqual(t.activite.parStatut, { a_valider_planning: 0, renvoyee_inspecteur: 0, envoyee: 2, en_attente: 4, validee: 3, rejetee: 1, classee_sans_suite: 0 });
+  assert.deepEqual(t.activite.parStatut, { a_valider_planning: 0, renvoyee_inspecteur: 0, envoyee: 2, en_attente: 4, validee: 3, traitee: 0, rejetee: 1, classee_sans_suite: 0 });
   assert.equal(t.activite.total, 10);
   assert.equal(t.activite.tauxRejet, 0.25); // 1 / (3 + 1) : les 4 en attente ne sont pas décidées
   assert.equal(t.activite.nombreTraitees, 4);
@@ -202,7 +202,7 @@ test('Délai de traitement RH : de l’envoi à la RH (date_envoi_rh, jamais la 
 
 test('Déclarations tardives (SQL) : validées seulement, jour de validation (Paris) postérieur au premier jour, retard en jours', async (t) => {
   const sql = await sqlEnvoye(t, tableauDeBordDpaeRepository.listerValideesEnRetard);
-  assert.match(sql, /base\.statut = 'validee'/);
+  assert.match(sql, /base\.statut IN \('validee', 'traitee'\)/);
   assert.match(sql, /\(base\.date_traitement AT TIME ZONE 'Europe\/Paris'\)::date > base\.date_debut/);
   assert.match(sql, /\(\(base\.date_traitement AT TIME ZONE 'Europe\/Paris'\)::date - base\.date_debut\)::int AS retard_jours/);
 });
@@ -297,4 +297,29 @@ test('Indicateurs (SQL) : chaque agrégat compte et liste les MÊMES lignes, dan
   for (const statut of ['envoyee', 'en_attente', 'validee', 'rejetee']) {
     assert.match(evolution, new RegExp(`coalesce\\(array_agg\\(base\\.id ORDER BY base\\.id\\) FILTER \\(WHERE base\\.statut = '${statut}'\\), '\\{\\}'\\) AS ids_${statut}`));
   }
+});
+
+test('construireTableauDeBord : une demande « Traitée » compte comme décidée et dans les validées du taux de retard ; « Validée » reste le compteur à traiter', () => {
+  const t = construireTableauDeBord({
+    filtres: {},
+    granularite: 'semaine',
+    optionsSites: [],
+    liens: [],
+    bruts: {
+      ...BRUTS_VIDES,
+      parStatut: [
+        { statut: 'validee', nombre: 2 },
+        { statut: 'traitee', nombre: 2 },
+        { statut: 'rejetee', nombre: 1 },
+      ],
+      valideesEnRetard: [{ id: 3, statut: 'traitee', retard_jours: 1 }],
+      delais: { nombre_traitees: 5, moyen_heures: 10, median_heures: 8 },
+    },
+  });
+  assert.equal(t.activite.parStatut.validee, 2);
+  assert.equal(t.activite.parStatut.traitee, 2);
+  assert.equal(t.activite.total, 5);
+  assert.equal(t.activite.tauxRejet, 0.2); // 1 / (2 + 2 + 1)
+  assert.equal(t.declarationsTardives.nombreValidees, 4);
+  assert.equal(t.declarationsTardives.part, 0.25);
 });

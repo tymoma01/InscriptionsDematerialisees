@@ -82,6 +82,11 @@
   --bouton-survol: var(--action-ambre-fond-survol);
 }
 
+.modale-confirmation-dpae--traitement {
+  --bouton-fond: var(--action-bleu-fond);
+  --bouton-survol: var(--action-bleu-fond-survol);
+}
+
 .modale-confirmation-dpae--reactivation {
   --bouton-fond: var(--action-bleu-fond);
   --bouton-survol: var(--action-bleu-fond-survol);

@@ -60,6 +60,11 @@ const COLONNES_DEMANDE = [
   'demandes_dpae.date_envoi_rh',
   'demandes_dpae.date_maj',
   'demandes_dpae.date_traitement',
+  // Traitement effectif (migration 105), distinct de la décision ci-dessus.
+  'demandes_dpae.date_traitee',
+  'traitee_par.nom as traitee_par_nom',
+  'traitee_par.prenom as traitee_par_prenom',
+  'demandes_dpae.traitee_par_utilisateur_id',
   'demandeur.id as demandeur_id',
   'demandeur.nom as demandeur_nom',
   'demandeur.prenom as demandeur_prenom',
@@ -92,6 +97,7 @@ function requeteDemandesAvecJointures(trx) {
     .join('utilisateurs as demandeur', 'demandeur.id', 'demandes_dpae.demandeur_id')
     .leftJoin('roles as demandeur_role', 'demandeur_role.id', 'demandeur.role_id')
     .leftJoin('utilisateurs as traitant', 'traitant.id', 'demandes_dpae.traite_par_utilisateur_id')
+    .leftJoin('utilisateurs as traitee_par', 'traitee_par.id', 'demandes_dpae.traitee_par_utilisateur_id')
     .leftJoin('dossiers', function jointureDossier() {
       this.on('dossiers.candidat_id', '=', 'demandes_dpae.candidat_id').andOn(
         'dossiers.entite_id',
@@ -197,6 +203,27 @@ function marquerTraitee(trx, id, { statutDepart, version, statut, traitantId }) 
       date_maj: trx.fn.now(),
       version: trx.raw('version + 1'),
     });
+}
+
+// « DPAE traitée » (compare-and-set) : date et auteur du traitement effectif, sans toucher à la décision
+// (date_traitement / traite_par_utilisateur_id).
+function marquerDpaeTraitee(trx, id, { statutDepart, version, statut, utilisateurId }) {
+  return trx('demandes_dpae')
+    .where({ id, statut: statutDepart, version })
+    .update({
+      statut,
+      traitee_par_utilisateur_id: utilisateurId,
+      date_traitee: trx.fn.now(),
+      date_maj: trx.fn.now(),
+      version: trx.raw('version + 1'),
+    });
+}
+
+// Retour « Traitée » -> « Validée » (compare-and-set) : le traitement effectif est effacé, la décision demeure.
+function repasserEnValidee(trx, id, { statutDepart, version, statut }) {
+  return trx('demandes_dpae')
+    .where({ id, statut: statutDepart, version })
+    .update({ statut, traitee_par_utilisateur_id: null, date_traitee: null, date_maj: trx.fn.now(), version: trx.raw('version + 1') });
 }
 
 // Mise en attente : n'est PAS une décision — date_traitement et
@@ -320,6 +347,8 @@ module.exports = {
   renvoyerAInspecteur,
   classerSansSuite,
   reactiver,
+  marquerDpaeTraitee,
+  repasserEnValidee,
   envoyerAuPlanning,
   retransmettreALaRh,
   marquerTraitee,

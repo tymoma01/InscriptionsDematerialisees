@@ -13,6 +13,8 @@ import {
   ACTION_CLASSER_SANS_SUITE,
   ACTION_ENVOYER_AU_PLANNING,
   ACTION_REACTIVER,
+  ACTION_REPASSER_VALIDEE,
+  ACTION_TRAITER,
   ACTION_RETRANSMETTRE_RH,
   ACTION_RENVOYER_INSPECTEUR,
   ACTION_TRANSMETTRE_RH,
@@ -40,6 +42,8 @@ import {
   envoyerAuPlanningDemande,
   retransmettreDemandeALaRh,
   reactiverDemande,
+  repasserDemandeEnValidee,
+  traiterDemande,
   listerNotesDemande,
   ajouterNoteDemande,
 } from '../../services/dpaeService';
@@ -114,6 +118,8 @@ const ACTIONS_CONFIRMATION = {
   renvoi: { titre: 'Renvoyer la demande à l’inspecteur ?', variante: 'attente' },
   transmission: { titre: 'Transmettre la demande à la RH ?', variante: 'validation' },
   reactivation: { titre: 'Réactiver la demande ?', variante: 'reactivation' },
+  traitement: { titre: 'DPAE_TRAITEE', variante: 'traitement' },
+  retourValidee: { titre: 'Repasser la demande en « Validée » ?', variante: 'reactivation' },
   retransmission: { titre: 'Transmettre la demande à la RH ?', variante: 'validation' },
   envoiPlanning: { titre: 'Envoyer la demande au Planning ?', variante: 'validation' },
   renvoiFormateur: { titre: 'Renvoyer la demande au formateur ?', variante: 'attente' },
@@ -121,8 +127,9 @@ const ACTIONS_CONFIRMATION = {
 };
 
 // Titre de la fenêtre de confirmation ; une demande du Tertiaire est renvoyée au Planning Tertiaire.
-function titreModale(action, tertiaire) {
+function titreModale(action, tertiaire, numeroDemande) {
   if (tertiaire && action === 'envoiPlanning') return 'Renvoyer la demande au Planning Tertiaire ?';
+  if (action === 'traitement') return `Marquer la DPAE n° ${numeroDemande} comme traitée ?`;
   return ACTIONS_CONFIRMATION[action].titre;
 }
 
@@ -223,6 +230,10 @@ export default function DetailDemandeDpae() {
   // Passage par le Planning : mêmes garanties de version que les décisions RH.
   const transmettre = () => decider(() => transmettreDemandeALaRh(demandeId, demande.version), 'Impossible de transmettre cette demande à la RH.');
 
+  const traiter = () => decider(() => traiterDemande(demandeId, demande.version), 'Impossible de marquer cette DPAE comme traitée.');
+
+  const repasserEnValidee = () => decider(() => repasserDemandeEnValidee(demandeId, demande.version), 'Impossible de repasser cette demande en « Validée ».');
+
   const reactiver = () => decider(() => reactiverDemande(demandeId, demande.version), 'Impossible de réactiver cette demande.');
 
   const retransmettre = () => decider(() => retransmettreDemandeALaRh(demandeId, demande.version), 'Impossible de transmettre cette demande à la RH.');
@@ -287,6 +298,10 @@ export default function DetailDemandeDpae() {
     transitionPossible(ACTION_RETRANSMETTRE_RH, demande.statut);
   // « Réactiver la demande » : Admin seulement, depuis « Classée sans suite » ; le serveur revérifie.
   const peutReactiver = peut(utilisateur, 'dpaeReactivation') && transitionPossible(ACTION_REACTIVER, demande.statut);
+  // « DPAE traitée » : RH et Admin, sur une demande « Validée » seulement ; le serveur revérifie.
+  const peutMarquerTraitee = peutTraiter && transitionPossible(ACTION_TRAITER, demande.statut);
+  // « Repasser en Validée » : Admin seulement, sur une demande « Traitée ».
+  const peutRepasserEnValidee = peut(utilisateur, 'dpaeRetourValidee') && transitionPossible(ACTION_REPASSER_VALIDEE, demande.statut);
   const actionsRh = peutTraiter && (transitionPossible(ACTION_VALIDER, demande.statut) || transitionPossible(ACTION_REJETER, demande.statut));
 
   // « Modifier la demande » : droit de modification (l'auteur, ou Planning/Admin pour toute demande —
@@ -341,6 +356,13 @@ export default function DetailDemandeDpae() {
               )}
               {/* Même composant que sur tout détail de candidat : seulement si le salarié est un candidat connu. */}
               {demande.dossier_id && <BoutonBlacklister dossierId={demande.dossier_id} />}
+              {/* « DPAE traitée » : sur une demande « Validée » seulement, RH et Admin ; même ligne que le PDF,
+                  alignée à droite. Le serveur revérifie le droit et le statut. */}
+              {peutMarquerTraitee && (
+                <button type="button" className="page-detail-dpae__traitee" onClick={() => setModaleOuverte('traitement')} disabled={actionEnCours}>
+                  DPAE traitée
+                </button>
+              )}
             </div>
           </div>
           <EnTeteBackOffice />
@@ -359,8 +381,13 @@ export default function DetailDemandeDpae() {
           {ligne('Demandée par', `${demande.demandeur_prenom} ${demande.demandeur_nom}`)}
           {demande.date_traitement &&
             ligne(
-              'Traitée le',
+              'Décidée le',
               `${FORMAT_DATE_HEURE.format(new Date(demande.date_traitement))} par ${demande.traitant_prenom} ${demande.traitant_nom}`,
+            )}
+          {demande.date_traitee &&
+            ligne(
+              'Traitée le',
+              `${FORMAT_DATE_HEURE.format(new Date(demande.date_traitee))} par ${demande.traitee_par_prenom} ${demande.traitee_par_nom}`,
             )}
           {demande.date_envoi_rh && ligne('Envoyée à la RH le', FORMAT_DATE_HEURE.format(new Date(demande.date_envoi_rh)))}
           {/* Dernière mise en attente : affichée tant que la demande reste « En attente ». */}
@@ -485,7 +512,7 @@ export default function DetailDemandeDpae() {
 
         {/* Une seule rangée d'actions : « Classer sans suite » seul à gauche (l'auteur Inspecteur Hôtellerie, ou
             Planning et Admin pour toute demande ; le serveur revérifie), les autres actions à droite. */}
-        {(peutClasser || peutReactiver || actionsEnvoiPlanning || actionsRetransmission || actionsPlanning || actionsRh) && (
+        {(peutClasser || peutReactiver || peutRepasserEnValidee || actionsEnvoiPlanning || actionsRetransmission || actionsPlanning || actionsRh) && (
           <section className="page-detail-dpae__actions">
             <div className="page-detail-dpae__actions-gauche">
               {peutClasser && (
@@ -500,6 +527,11 @@ export default function DetailDemandeDpae() {
                 </button>
               )}
             </div>
+            {peutRepasserEnValidee && (
+              <button type="button" className="page-detail-dpae__reactiver" onClick={() => setModaleOuverte('retourValidee')} disabled={actionEnCours}>
+                Repasser en Validée
+              </button>
+            )}
             {peutReactiver && (
               <button type="button" className="page-detail-dpae__reactiver" onClick={() => setModaleOuverte('reactivation')} disabled={actionEnCours}>
                 Réactiver la demande
@@ -561,11 +593,11 @@ export default function DetailDemandeDpae() {
         {/* Une seule fenêtre de confirmation pour toutes les actions (titre et couleur selon l'action). */}
         {modaleOuverte && (
           <ModaleConfirmationDpae
-            titre={titreModale(modaleOuverte, tertiaire)}
+            titre={titreModale(modaleOuverte, tertiaire, demande.id)}
             champMotif={modaleOuverte === 'renvoiFormateur' ? { libelle: 'Motif du renvoi (obligatoire)', valeur: motifRenvoi, onChanger: setMotifRenvoi } : null}
             description={modaleOuverte === 'reactivation' ? `Elle repartira ${DESTINATION_REACTIVATION[demande.statut_retour_reactivation] ?? 'au Planning'}.` : undefined}
             variante={ACTIONS_CONFIRMATION[modaleOuverte].variante}
-            onConfirmer={{ validation: valider, rejet: rejeter, attente: mettreEnAttente, renvoi: renvoyer, renvoiFormateur: renvoyerAuFormateur, transmission: transmettre, envoiPlanning: envoyerAuPlanning, retransmission: retransmettre, reactivation: reactiver, classement: classerSansSuite }[modaleOuverte]}
+            onConfirmer={{ validation: valider, rejet: rejeter, attente: mettreEnAttente, renvoi: renvoyer, renvoiFormateur: renvoyerAuFormateur, transmission: transmettre, envoiPlanning: envoyerAuPlanning, retransmission: retransmettre, reactivation: reactiver, traitement: traiter, retourValidee: repasserEnValidee, classement: classerSansSuite }[modaleOuverte]}
             onAnnuler={fermerModale}
             enCours={actionEnCours}
             erreur={erreurAction}

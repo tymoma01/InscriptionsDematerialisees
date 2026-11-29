@@ -838,6 +838,31 @@ router.patch('/:id/reactiver', requirePermission(statutsDpae.permissionPourActio
   }
 });
 
+// PATCH /api/dpae/:id/traiter { version } — « Validée » -> « Traitée » (RH, Admin, rôles supplémentaires compris).
+// 409 si la demande n'est pas « Validée ». Sans effet sur le dossier candidat ni sur Pégase.
+router.patch('/:id/traiter', requirePermission(statutsDpae.permissionPourAction(statutsDpae.ACTION_TRAITER)), async (req, res, next) => {
+  try {
+    const id = idPositifSchema.parse(req.params.id);
+    const { version } = validationBodySchema.parse(req.body);
+    await demandeDpaeService.traiter(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: rolesDe(req.utilisateur) });
+    res.status(204).end();
+  } catch (erreur) {
+    if (!repondreErreurDecision(res, erreur)) next(erreur);
+  }
+});
+
+// PATCH /api/dpae/:id/repasser-validee { version } — « Traitée » -> « Validée », Admin SEULEMENT.
+router.patch('/:id/repasser-validee', requirePermission(statutsDpae.permissionPourAction(statutsDpae.ACTION_REPASSER_VALIDEE)), async (req, res, next) => {
+  try {
+    const id = idPositifSchema.parse(req.params.id);
+    const { version } = validationBodySchema.parse(req.body);
+    await demandeDpaeService.repasserEnValidee(req.entite, id, req.utilisateur.id, { version, adresseIp: req.ip, roleCode: rolesDe(req.utilisateur) });
+    res.status(204).end();
+  } catch (erreur) {
+    if (!repondreErreurDecision(res, erreur)) next(erreur);
+  }
+});
+
 // PATCH /api/dpae/:id/rejeter { version } — « À traiter » ou « En attente » -> « Rejetée ».
 router.patch('/:id/rejeter', requirePermission(statutsDpae.permissionPourAction(statutsDpae.ACTION_REJETER)), async (req, res, next) => {
   try {

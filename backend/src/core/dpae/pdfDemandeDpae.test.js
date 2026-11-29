@@ -76,7 +76,7 @@ test('Sections : mêmes sections et mêmes champs que la fiche, dans le même or
     ['Type', 'Nouvelle embauche'],
     ['Reçue le', '30/09/2026 14:34'],
     ['Demandée par', 'Paul Durand'],
-    ['Traitée le', '30/09/2026 17:48 par Anne Leroy'],
+    ['Décidée le', '30/09/2026 17:48 par Anne Leroy'],
   ]);
   assert.deepEqual(section(sections, 'Contrat').lignes, [
     ['Type de contrat', 'CDD'],

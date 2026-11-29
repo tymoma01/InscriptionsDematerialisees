@@ -4,12 +4,12 @@ const assert = require('node:assert/strict');
 const statutsDpae = require('./statutsDpae');
 const { PERMISSIONS } = require('../auth/permissions');
 
-test('statuts : sept statuts dans l’ordre du cycle de vie, statut initial « À traiter » (code envoyee)', () => {
-  assert.deepEqual(statutsDpae.CODES_STATUTS_DPAE, ['a_valider_planning', 'renvoyee_inspecteur', 'envoyee', 'en_attente', 'validee', 'rejetee', 'classee_sans_suite']);
+test('statuts : huit statuts dans l’ordre du cycle de vie, statut initial « À traiter » (code envoyee)', () => {
+  assert.deepEqual(statutsDpae.CODES_STATUTS_DPAE, ['a_valider_planning', 'renvoyee_inspecteur', 'envoyee', 'en_attente', 'validee', 'traitee', 'rejetee', 'classee_sans_suite']);
   assert.equal(statutsDpae.STATUT_INITIAL, 'envoyee');
   assert.deepEqual(
     statutsDpae.STATUTS_DPAE.map(({ libelle }) => libelle),
-    ['À valider par le Planning', 'Renvoyée à l\'inspecteur', 'À traiter', 'En attente', 'Validée', 'Rejetée', 'Classée sans suite'],
+    ['À valider par le Planning', 'Renvoyée à l\'inspecteur', 'À traiter', 'En attente', 'Validée', 'Traitée', 'Rejetée', 'Classée sans suite'],
   );
 });
 
@@ -22,7 +22,7 @@ test('statuts à traiter par la RH : À traiter et En attente seulement ; statut
   assert.deepEqual([...statutsDpae.STATUTS_AVANT_RH], ['a_valider_planning', 'renvoyee_inspecteur']);
 });
 
-test('table des transitions : exactement les vingt et une transitions autorisées', () => {
+test('table des transitions : exactement les vingt-trois transitions autorisées', () => {
   const transitions = statutsDpae.TRANSITIONS.map(({ action, de, vers }) => `${action}:${de}->${vers}`).sort();
   assert.deepEqual(transitions, [
     'classer_sans_suite:a_valider_planning->classee_sans_suite',
@@ -42,7 +42,9 @@ test('table des transitions : exactement les vingt et une transitions autorisée
     'rejeter:en_attente->rejetee',
     'rejeter:envoyee->rejetee',
     'renvoyer_inspecteur:a_valider_planning->renvoyee_inspecteur',
+    'repasser_validee:traitee->validee',
     'retransmettre_rh:en_attente->envoyee',
+    'traiter:validee->traitee',
     'transmettre_rh:a_valider_planning->envoyee',
     'valider:en_attente->validee',
     'valider:envoyee->validee',

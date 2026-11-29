@@ -7,7 +7,7 @@ import './ModaleConfirmationDpae.css';
 //
 // Échap et clic en dehors de la fenêtre = « Annuler », sauf pendant l'envoi. Une erreur du serveur
 // s'affiche ici, la fenêtre restant ouverte.
-// `variante` : 'rejet' (rouge) | 'attente' (violet) | 'validation' (vert) | 'classement' (ambre) | 'reactivation' (bleu) — couleur du bouton.
+// `variante` : 'rejet' (rouge) | 'attente' (violet) | 'validation' (vert) | 'classement' (ambre) | 'reactivation' | 'traitement' (bleu) — couleur du bouton.
 // `description` : phrase facultative sous le titre (ex. où repart une demande réactivée).
 // `champMotif` facultatif : { libelle, valeur, onChanger } — zone de saisie du motif (renvoi au formateur).
 export default function ModaleConfirmationDpae({ titre, description, onConfirmer, onAnnuler, enCours, erreur, variante = 'validation', champMotif = null }) {

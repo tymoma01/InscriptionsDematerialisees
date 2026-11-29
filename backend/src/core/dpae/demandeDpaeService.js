@@ -610,6 +610,84 @@ async function reactiver(entite, demandeId, utilisateurId, { version, adresseIp,
   });
 }
 
+// Note générée par une action sur la demande (traitement, retour en validée) : consignée dans la
+// transaction de l'action, auteur = l'utilisateur qui agit, tracée comme toute note.
+async function enregistrerNoteAutomatique(trx, entite, demandeId, { contenu, utilisateurId, adresseIp }) {
+  const noteId = await notesDemandeDpaeRepository.ajouterNote(trx, { demandeId, auteurId: utilisateurId, contenu });
+  await journalAudit.enregistrerAction(trx, {
+    utilisateurId,
+    entiteId: entite.id,
+    action: 'note_demande_dpae_creation',
+    tableCible: 'notes_demande_dpae',
+    cibleId: noteId,
+    donnees: { demandeId, contenu, noteAutomatique: true },
+    adresseIp,
+  });
+}
+
+async function contenuNoteAction(trx, entite, utilisateurId, phrase) {
+  const auteur = await demandeDpaeRepository.trouverUtilisateurAvecRole(trx, entite.id, utilisateurId);
+  const nom = auteur ? `${auteur.prenom} ${String(auteur.nom).toLocaleUpperCase('fr-FR')}` : `utilisateur n° ${utilisateurId}`;
+  return `${phrase} par ${nom}.`;
+}
+
+// « DPAE traitée » : « Validée » -> « Traitée », RH et Admin (garde de la route : dpaeTraitementRh, rôles
+// supplémentaires compris). Date et auteur du traitement enregistrés, note automatique, journal_audit, et
+// information du demandeur. Sans effet sur le dossier candidat ni sur Pégase.
+async function traiter(entite, demandeId, utilisateurId, { version, adresseIp, roleCode } = {}) {
+  return appliquerTransition(entite, demandeId, {
+    action: statutsDpae.ACTION_TRAITER,
+    version,
+    roleCode,
+    utilisateurId,
+    adresseIp,
+    ecrire: async (trx, demande, transition) => {
+      const lignes = await demandeDpaeRepository.marquerDpaeTraitee(trx, demandeId, {
+        statutDepart: demande.statut,
+        version: demande.version,
+        statut: transition.vers,
+        utilisateurId,
+      });
+      if (lignes === 1) {
+        const contenu = await contenuNoteAction(trx, entite, utilisateurId, 'DPAE marquée comme traitée');
+        await enregistrerNoteAutomatique(trx, entite, demandeId, { contenu, utilisateurId, adresseIp });
+      }
+      return lignes;
+    },
+    tracer: { action: 'demande_dpae_traitee', donnees: {} },
+    notifier: notifierParties(entite, utilisateurId, { type: 'demande_dpae_traitee', action: 'traitée', parties: [PARTIE_DEMANDEUR] }),
+  });
+}
+
+// Retour « Traitée » -> « Validée » : l'Admin SEUL (garde dpaeRetourValidee, revérifiée ici). Le traitement
+// effectif est effacé de la demande ; la trace reste dans la note et dans journal_audit.
+async function repasserEnValidee(entite, demandeId, utilisateurId, { version, adresseIp, roleCode } = {}) {
+  return appliquerTransition(entite, demandeId, {
+    action: statutsDpae.ACTION_REPASSER_VALIDEE,
+    version,
+    roleCode,
+    utilisateurId,
+    adresseIp,
+    verifierDroit: () => {
+      if (!aPermission(roleCode, 'dpaeRetourValidee')) throw new ErreurModificationInterdite();
+    },
+    ecrire: async (trx, demande, transition) => {
+      const lignes = await demandeDpaeRepository.repasserEnValidee(trx, demandeId, {
+        statutDepart: demande.statut,
+        version: demande.version,
+        statut: transition.vers,
+      });
+      if (lignes === 1) {
+        const contenu = await contenuNoteAction(trx, entite, utilisateurId, 'DPAE repassée en « Validée »');
+        await enregistrerNoteAutomatique(trx, entite, demandeId, { contenu, utilisateurId, adresseIp });
+      }
+      return lignes;
+    },
+    tracer: { action: 'demande_dpae_retour_validee', donnees: {} },
+    notifier: async () => [],
+  });
+}
+
 // Modification : l'auteur de la demande (s'il a un rôle autorisé à modifier) ou un rôle qui peut
 // modifier celles de tous les auteurs (Planning, Admin). L'entité est déjà garantie par la
 // recherche de la demande elle-même (entite_id). Fonction pure, testable sans base.
@@ -724,6 +802,8 @@ module.exports = {
   peutClasserSansSuite,
   classerSansSuite,
   reactiver,
+  traiter,
+  repasserEnValidee,
   peutEnvoyerAuPlanning,
   envoyerAuPlanning,
   peutRetransmettreALaRh,
