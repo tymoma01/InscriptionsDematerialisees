@@ -131,7 +131,7 @@
      gris moyen (gris-300) + texte foncé (gris-800), pour un statut neutre mais bien lisible,
      distinct des badges colorés actifs (Prévu/Honoré/Annulé...) sans pour autant disparaître
      visuellement. Réservée aux cas où 'neutre' est jugé insuffisamment visible — 'neutre' reste
-     inchangé pour ses autres usages (ex. "Non" sur les badges CMU-C/ACS de
+     inchangé pour ses autres usages (ex. "Non" sur les badges CSS/ACS de
      InformationsInscription.jsx, volontairement discrets, pas à assombrir). */
   --statut-neutre-fort-fond: var(--gris-300);
   --statut-neutre-fort-texte: var(--gris-800);

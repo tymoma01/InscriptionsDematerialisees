@@ -536,7 +536,7 @@ export default function InformationsInscription({ dossierId, lectureSeule = fals
                     <h4 className="informations-inscription__sous-titre">Mutuelle d'entreprise</h4>
                     <div className="informations-inscription__grille-deux">
                       <div className="informations-inscription__ligne">
-                        <span className="informations-inscription__libelle">CMU-C</span>
+                        <span className="informations-inscription__libelle">CSS</span>
                         <BadgePositifNeutre positif={mutuelle.cas1CmuC === 'oui'} libellePositif="Oui" libelleNeutre="Non" />
                       </div>
                       <div className="informations-inscription__ligne">
@@ -878,7 +878,7 @@ export default function InformationsInscription({ dossierId, lectureSeule = fals
                   <div className="informations-inscription__groupe">
                     <h3>Mutuelle d'entreprise</h3>
                     {[
-                      ['cas1CmuC', 'CMU-C'],
+                      ['cas1CmuC', 'CSS'],
                       ['cas2Acs', 'ACS'],
                       ['cas3MutuelleIndividuelle', 'Mutuelle individuelle'],
                       ['cas4MutuelleCollective', 'Mutuelle collective'],

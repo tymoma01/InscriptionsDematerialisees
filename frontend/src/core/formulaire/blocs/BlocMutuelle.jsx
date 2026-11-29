@@ -8,7 +8,7 @@ import './BlocMutuelle.css';
 const CAS_DISPENSE = [
   {
     champ: 'cas1CmuC',
-    libelle: 'Bénéficiez-vous de la CMU-C (Couverture Maladie Universelle Complémentaire) ?',
+    libelle: 'Bénéficiez-vous de la CSS (Complémentaire Santé Solidaire) ?',
   },
   {
     champ: 'cas2Acs',
