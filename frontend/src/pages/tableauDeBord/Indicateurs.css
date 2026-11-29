@@ -135,6 +135,15 @@
   color: var(--statut-bleu-texte);
 }
 
+.indicateurs__tuile--traitee {
+  background-color: var(--statut-traitee-fond);
+  border-color: var(--statut-traitee-bordure);
+}
+.indicateurs__tuile--traitee .indicateurs__tuile-valeur,
+.indicateurs__tuile--traitee .indicateurs__tuile-libelle {
+  color: var(--statut-traitee-texte);
+}
+
 .indicateurs__tuile--dore {
   background-color: var(--statut-dore-fond);
   border-color: var(--statut-dore-bordure);

@@ -118,6 +118,31 @@
   color: var(--pastille-texte);
 }
 
+/* Bouton séparé du groupe précédent (option `separe`) : un peu plus d'espace que l'écart habituel, sur la même
+   ligne ; à largeur étroite l'espace est supprimé pour un retour à la ligne propre. */
+.filtres-statut__statuts button[data-separe] {
+  margin-left: var(--espace-moyen);
+}
+
+@media (max-width: 900px) {
+  .filtres-statut__statuts button[data-separe] {
+    margin-left: 0;
+  }
+}
+
+/* « Traitées » : bordure de 2 px (même gabarit que le bouton « DPAE traitée »). Sélectionnée : remplissage plein
+   dans la même teinte (texte de la pastille), comme les autres filtres actifs. */
+.filtres-statut__statuts button[data-variante='traitee'] {
+  border-width: 2px;
+  padding: calc(0.5rem - 1px) calc(0.6rem - 1px);
+}
+
+.filtres-statut__statuts button[data-variante='traitee'].actif {
+  background-color: var(--statut-traitee-texte);
+  border-color: var(--statut-traitee-texte);
+  color: #ffffff;
+}
+
 .filtres-statut__statuts button[data-variante]:hover {
   filter: brightness(0.94);
 }

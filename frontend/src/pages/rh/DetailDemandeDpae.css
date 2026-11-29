@@ -77,16 +77,15 @@
   flex-wrap: wrap;
 }
 
-/* « DPAE traitée » : même apparence que la pastille de statut « À traiter » (variables --statut-attente-*),
-   en version bouton, poussé à droite de la ligne des pastilles. Bordure de 2 px, un peu plus foncée que celle
-   de la pastille (mélange avec son texte, sans nouvelle couleur). */
+/* « DPAE traitée » : mêmes couleurs que le statut « Traitée » (variables --statut-traitee-*, voir variables.css),
+   en version bouton, poussé à droite de la ligne des pastilles, bordure de 2 px. */
 .page-detail-dpae__traitee {
   margin-left: auto;
   padding: calc(0.4rem - 1px) calc(1rem - 1px);
-  border: 2px solid color-mix(in srgb, var(--statut-attente-bordure) 55%, var(--statut-attente-texte));
+  border: 2px solid var(--statut-traitee-bordure);
   border-radius: 999px;
-  background-color: var(--statut-attente-fond);
-  color: var(--statut-attente-texte);
+  background-color: var(--statut-traitee-fond);
+  color: var(--statut-traitee-texte);
   font-family: inherit;
   font-size: 0.9rem;
   font-weight: 600;
@@ -100,7 +99,7 @@
 }
 
 .page-detail-dpae__traitee:focus-visible {
-  outline: 3px solid var(--statut-attente-texte);
+  outline: 3px solid var(--statut-traitee-texte);
   outline-offset: 2px;
 }
 

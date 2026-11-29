@@ -12,8 +12,8 @@ export const STATUTS_DPAE = [
   { code: 'envoyee', libelle: 'À traiter', libellePluriel: 'À traiter', variante: 'attente', couleurGraphique: '#c98a0b' },
   { code: 'en_attente', libelle: 'En attente', libellePluriel: 'En attente', variante: 'bleu-gris', couleurGraphique: '#5f7a96' },
   { code: 'validee', libelle: 'Validée', libellePluriel: 'Validées', variante: 'succes', couleurGraphique: '#0ca30c' },
-  // Bleu : distinct du vert de « Validée » (les validées restent à traiter, les traitées sont terminées).
-  { code: 'traitee', libelle: 'Traitée', libellePluriel: 'Traitées', variante: 'bleu', couleurGraphique: '#1a4d8f' },
+  // Teinte propre (--statut-traitee-*, comme le bouton « DPAE traitée ») ; couleur de graphique inchangée.
+  { code: 'traitee', libelle: 'Traitée', libellePluriel: 'Traitées', variante: 'traitee', couleurGraphique: '#1a4d8f' },
   { code: 'rejetee', libelle: 'Rejetée', libellePluriel: 'Rejetées', variante: 'echec', couleurGraphique: '#d03b3b' },
   // Statut final, gris : distinct des autres pastilles.
   { code: 'classee_sans_suite', libelle: 'Classée sans suite', libellePluriel: 'Classées sans suite', variante: 'neutre', couleurGraphique: '#8a919c' },

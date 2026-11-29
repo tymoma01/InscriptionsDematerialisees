@@ -19,6 +19,12 @@
   border-color: var(--statut-attente-bordure);
 }
 
+.statut-badge--traitee {
+  background-color: var(--statut-traitee-fond);
+  color: var(--statut-traitee-texte);
+  border-color: var(--statut-traitee-bordure);
+}
+
 .statut-badge--succes {
   background-color: var(--statut-succes-fond);
   color: var(--statut-succes-texte);

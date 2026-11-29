@@ -7,7 +7,7 @@ import './StatutBadge.css';
 // c'est à la page appelante, qui elle connaît le sens métier des codes de son entité (voir
 // pages/accueil/TableauDeBordAccueil.jsx), de fournir la variante. Valeurs supportées (chacune
 // une couleur définie dans styles/variables.css, `--statut-<variante>-*`, jamais codée en dur
-// ici) : 'neutre' | 'neutre-fort' | 'attente' | 'succes' | 'echec' | 'bleu' | 'violet' |
+// ici) : 'neutre' | 'neutre-fort' | 'attente' | 'succes' | 'echec' | 'bleu' | 'traitee' | 'violet' |
 // 'vert-clair' | 'alerte' | 'dore' | 'echec-fort' | 'rose' | 'vert-fonce' | 'turquoise' |
 // 'blackliste' (jaune doux, pulsation lente désactivée si mouvement réduit) | 'bleu-gris' | 'jaune-pale' | 'vert-eau' | 'lavande' | 'experience-aucune' | 'experience-6mois' | 'experience-2ans' |
 // 'experience-5ans' (ces 4 dernières lisent `--experience-*`, palette dédiée à la colonne

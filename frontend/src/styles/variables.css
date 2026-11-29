@@ -141,6 +141,13 @@
   --statut-attente-texte: #92620a;
   --statut-attente-bordure: #f3d9a4;
 
+  /* Statut DPAE « Traitée » : mêmes fond et texte que « À traiter » (--statut-attente-*), bordure un peu plus
+     foncée (mélange avec le texte, aucune couleur supplémentaire). Source unique du bouton « DPAE traitée »,
+     de la pastille de filtre, du badge et de la tuile. */
+  --statut-traitee-fond: var(--statut-attente-fond);
+  --statut-traitee-texte: var(--statut-attente-texte);
+  --statut-traitee-bordure: color-mix(in srgb, var(--statut-attente-bordure) 55%, var(--statut-attente-texte));
+
   --statut-succes-fond: #e6f4ea;
   --statut-succes-texte: #1e7e34;
   --statut-succes-bordure: #b8e2c4;

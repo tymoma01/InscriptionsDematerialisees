@@ -39,7 +39,12 @@ const FORMAT_DATE = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2
 // Libellés et couleurs : source unique core/dpae/statutsDpae.js, mêmes couleurs que
 // les badges du tableau ci-dessous.
 // Les demandes encore chez le Planning ont leur propre file (« Demandes à valider ») : jamais ici.
-const STATUTS_FILTRABLES = STATUTS_DPAE.filter(({ code }) => !STATUTS_AVANT_RH.includes(code)).map(({ code, libellePluriel, variante }) => ({ code, libelle: libellePluriel, variante }));
+// « Traitées » passe en dernière position, séparée des autres par un petit espace.
+const CODE_STATUT_TRAITEE = 'traitee';
+const STATUTS_FILTRABLES = [
+  ...STATUTS_DPAE.filter(({ code }) => !STATUTS_AVANT_RH.includes(code) && code !== CODE_STATUT_TRAITEE),
+  ...STATUTS_DPAE.filter(({ code }) => code === CODE_STATUT_TRAITEE).map((statut) => ({ ...statut, separe: true })),
+].map(({ code, libellePluriel, variante, separe }) => ({ code, libelle: libellePluriel, variante, separe }));
 
 // File RH du module Demandes DPAE — par défaut, uniquement les demandes au statut initial
 // (STATUT_INITIAL, file à traiter, voir dpae.routes.js GET / sans ?statut) ; le filtre "Tous" (statutFiltre nul)

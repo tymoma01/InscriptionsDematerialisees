@@ -83,6 +83,8 @@ export default function FiltresStatut({
             // (voir en-tête de fichier : réutilisé aussi pour rôle/statut de compte).
             data-statut={statut.code}
             data-variante={statut.variante}
+            // `separe` : petit espace supplémentaire avant ce bouton (dernier groupe de la ligne).
+            data-separe={statut.separe ? 'true' : undefined}
             style={
               statut.variante
                 ? {
