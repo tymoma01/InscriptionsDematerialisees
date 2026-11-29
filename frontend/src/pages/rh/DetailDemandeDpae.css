@@ -12,10 +12,48 @@
   margin-bottom: var(--espace-moyen);
 }
 
-.page-detail-dpae__entete > div {
-  /* Pleine largeur : « DPAE traitée » s'aligne à droite de la ligne du statut et du PDF. */
-  flex: 1 1 100%;
+.page-detail-dpae__entete-gauche {
+  flex: 1 1 auto;
   min-width: 0;
+}
+
+/* Écran large : la ligne des pastilles occupe toute la largeur du contenu (comme les cartes), sous la barre
+   utilisateur, qui garde sa place en haut à droite (retour et titre à gauche, barre à droite, pastilles dessous).
+   En dessous, l'en-tête garde sa mise en page souple (la barre passe à la ligne si elle manque de place). */
+@media (min-width: 1100px) {
+  .page-detail-dpae__entete {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--espace-moyen);
+    row-gap: 0;
+    align-items: start;
+  }
+
+  .page-detail-dpae__entete-gauche {
+    display: contents;
+  }
+
+  .page-detail-dpae__retour {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  .page-detail-dpae__entete h1 {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .page-detail-dpae__badges {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .page-detail-dpae__entete > .en-tete-back-office {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
 }
 
 .page-detail-dpae__entete h1 {
@@ -40,12 +78,12 @@
 }
 
 /* « DPAE traitée » : même apparence que la pastille de statut « À traiter » (variables --statut-attente-*),
-   en version bouton, alignée à droite de la ligne du statut et du téléchargement PDF. À largeur étroite,
-   la ligne passe à la ligne suivante sans chevauchement (flex-wrap). */
+   en version bouton, poussé à droite de la ligne des pastilles. Bordure de 2 px, un peu plus foncée que celle
+   de la pastille (mélange avec son texte, sans nouvelle couleur). */
 .page-detail-dpae__traitee {
   margin-left: auto;
-  padding: 0.4rem 1rem;
-  border: 1px solid var(--statut-attente-bordure);
+  padding: calc(0.4rem - 1px) calc(1rem - 1px);
+  border: 2px solid color-mix(in srgb, var(--statut-attente-bordure) 55%, var(--statut-attente-texte));
   border-radius: 999px;
   background-color: var(--statut-attente-fond);
   color: var(--statut-attente-texte);

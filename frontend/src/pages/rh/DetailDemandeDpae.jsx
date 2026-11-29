@@ -318,7 +318,7 @@ export default function DetailDemandeDpae() {
     <PageBackOffice>
       <div className="page-detail-dpae">
         <header className="page-detail-dpae__entete">
-          <div>
+          <div className="page-detail-dpae__entete-gauche">
             <button type="button" className="page-detail-dpae__retour" onClick={() => navigate(cheminListe)}>
               ← Retour à la liste
             </button>
