@@ -362,7 +362,7 @@ function mettreAJourDateEmbauche(trx, { dossierId, dateEmbauche }) {
 // utilisateur explicite.
 // `perimetre` (2026-10-01, core/auth/perimetreDossiers.js) : { typePoste, statutsCodes } pour un rôle
 // à périmètre restreint (Inspecteur Hôtellerie) — filtre appliqué EN BASE ; null = aucun filtre.
-function listerDossiers(bd, entiteId, { statutCode, dispoDebut, perimetre = null } = {}) {
+function listerDossiers(bd, entiteId, { statutCode, dispoDebut, perimetre = null, avecConsentementRgpd = false } = {}) {
   const requete = bd('dossiers')
     .join('candidats', 'candidats.id', 'dossiers.candidat_id')
     .join('statuts', 'statuts.id', 'dossiers.statut_id')
@@ -448,6 +448,16 @@ function listerDossiers(bd, entiteId, { statutCode, dispoDebut, perimetre = null
   perimetreDossiers.restreindreAuPerimetre(requete, bd, perimetre);
   if (statutCode) {
     requete.andWhere('statuts.code', statutCode);
+  }
+
+  // Choix de consentement RGPD (« autorise » / « refuse »), pour les seuls rôles qui y ont droit : ni jointure ni
+  // colonne pour les autres. Seule la valeur du choix est lue, jamais l'image de signature du même bloc.
+  if (avecConsentementRgpd) {
+    requete
+      .leftJoin('dossier_donnees_formulaire as bloc_consentement', function jointureConsentement() {
+        this.on('bloc_consentement.dossier_id', '=', 'dossiers.id').andOn('bloc_consentement.bloc_code', '=', bd.raw('?', ['consentement_rgpd']));
+      })
+      .select(bd.raw("bloc_consentement.donnees->>'consentementDiffusion' as consentement_rgpd"));
   }
 
   // Disponibilité EFFECTIVE du candidat À LA DATE dispoDebut (audit 2026-09-28, décision
@@ -1031,7 +1041,41 @@ function enregistrerSignatureCharte(trx, { candidatId, charteId, signatureImage 
   });
 }
 
+// Lignes de l'export des consentements RGPD pour des dossiers donnés (entité vérifiée), du plus récent au plus
+// ancien. Ne lit du bloc que le choix, la date de signature et la PRÉSENCE de l'image (booléen calculé en base) :
+// ni l'image ni le NIR ne sortent de la requête.
+function listerConsentementsRgpdParIds(bd, entiteId, dossierIds) {
+  return bd('dossiers')
+    .join('candidats', 'candidats.id', 'dossiers.candidat_id')
+    .join('statuts', 'statuts.id', 'dossiers.statut_id')
+    .leftJoin('dossier_donnees_formulaire as bloc_consentement', function jointureConsentement() {
+      this.on('bloc_consentement.dossier_id', '=', 'dossiers.id').andOn('bloc_consentement.bloc_code', '=', bd.raw('?', ['consentement_rgpd']));
+    })
+    .leftJoin('dossier_donnees_formulaire as bloc_disponibilites', function jointureDisponibilites() {
+      this.on('bloc_disponibilites.dossier_id', '=', 'dossiers.id').andOn('bloc_disponibilites.bloc_code', '=', bd.raw('?', ['disponibilites']));
+    })
+    .where('dossiers.entite_id', entiteId)
+    .whereIn('dossiers.id', dossierIds)
+    .select(
+      'dossiers.id',
+      'dossiers.date_creation',
+      'candidats.nom as candidat_nom',
+      'candidats.prenom as candidat_prenom',
+      'statuts.libelle as statut_libelle',
+      bd.raw("bloc_consentement.donnees->>'consentementDiffusion' as consentement_rgpd"),
+      bd.raw("bloc_consentement.donnees->>'dateSignature' as date_signature"),
+      bd.raw("coalesce(length(bloc_consentement.donnees->>'signatureImage'), 0) > 0 as signature_presente"),
+      bd.raw("coalesce(bloc_disponibilites.donnees->'posteHotel', '[]'::jsonb) as postes_hotel"),
+      bd.raw("coalesce(bloc_disponibilites.donnees->'posteBureau', '[]'::jsonb) as postes_bureau"),
+    )
+    .orderBy([
+      { column: 'dossiers.date_creation', order: 'desc' },
+      { column: 'dossiers.id', order: 'desc' },
+    ]);
+}
+
 module.exports = {
+  listerConsentementsRgpdParIds,
   insererCandidat,
   trouverCandidatParNirHash,
   trouverCandidatParEmail,

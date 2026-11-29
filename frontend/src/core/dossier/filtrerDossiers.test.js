@@ -179,3 +179,26 @@ describe('creneauxProposes', () => {
     expect(creneauxProposes({ entitesFiltre: new Set(['bureau']), metierFiltre: 'equipier' })).toEqual(HOTEL);
   });
 });
+
+describe('filtre Consentement RGPD', () => {
+  const liste = [
+    dossier({ id: 1, consentement_rgpd: 'autorise' }),
+    dossier({ id: 2, consentement_rgpd: 'refuse' }),
+    dossier({ id: 3 }),
+  ];
+  const options = { recherche: '', entitesFiltre: new Set() };
+
+  test('« Autorise » et « N’autorise pas » ne gardent que leur catégorie ; sans filtre, tout (dossier sans choix compris)', () => {
+    expect(filtrerDossiers(liste, { ...options, consentementFiltre: 'autorise' }).map((d) => d.id)).toEqual([1]);
+    expect(filtrerDossiers(liste, { ...options, consentementFiltre: 'refuse' }).map((d) => d.id)).toEqual([2]);
+    expect(filtrerDossiers(liste, { ...options, consentementFiltre: '' }).map((d) => d.id)).toEqual([1, 2, 3]);
+  });
+
+  test('se combine avec les autres filtres (entité Tertiaire)', () => {
+    const mixte = [
+      dossier({ id: 1, consentement_rgpd: 'autorise', postesHotel: [], postesBureau: ['accueil'] }),
+      dossier({ id: 2, consentement_rgpd: 'autorise' }),
+    ];
+    expect(filtrerDossiers(mixte, { ...options, entitesFiltre: new Set(['bureau']), consentementFiltre: 'autorise' }).map((d) => d.id)).toEqual([1]);
+  });
+});

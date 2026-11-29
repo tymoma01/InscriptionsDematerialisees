@@ -72,6 +72,17 @@ export function compterEtudiants(dossiers) {
   return dossiers.filter((dossier) => correspondFiltreEtudiant(dossier, FILTRE_ETUDIANT)).length;
 }
 
+// Filtre « Consentement RGPD » (Admin et RH seulement, le serveur n'envoie le champ qu'à eux) : '' (aucune
+// restriction), 'autorise' (« J'autorise », avec signature) ou 'refuse' (« Je n'autorise pas », sans signature).
+// Un dossier sans choix enregistré (consentement_rgpd absent) n'a pas de pastille : il ne correspond à aucune des deux.
+export const FILTRE_RGPD_AUTORISE = 'autorise';
+export const FILTRE_RGPD_REFUSE = 'refuse';
+
+export function correspondFiltreConsentement(dossier, consentementFiltre) {
+  if (consentementFiltre !== FILTRE_RGPD_AUTORISE && consentementFiltre !== FILTRE_RGPD_REFUSE) return true;
+  return dossier.consentement_rgpd === consentementFiltre;
+}
+
 // Filtre « Métier » : '' (aucune restriction) ou un code de poste ; le dossier doit l'avoir déclaré
 // parmi ses postes Hôtellerie ou Tertiaire.
 export function correspondFiltreMetier(dossier, metierFiltre) {
@@ -107,7 +118,7 @@ export function basculerChoixUnique(actuel, choix) {
 
 export function filtrerDossiers(
   dossiers,
-  { recherche, codePostalFiltre, dateDebutFiltre, dateFinFiltre, libellePoste, entitesFiltre, etudiantFiltre = '', metierFiltre = '', creneauxFiltre, joursFiltre },
+  { recherche, codePostalFiltre, dateDebutFiltre, dateFinFiltre, libellePoste, entitesFiltre, etudiantFiltre = '', metierFiltre = '', consentementFiltre = '', creneauxFiltre, joursFiltre },
 ) {
   // Code postal : champ de filtre séparé (comme Du/Au), plus intégré à `recherche` (voir
   // FiltresRechercheDossiers.jsx) — même comportement "commence par", null-safe, que l'ancien
@@ -197,6 +208,7 @@ export function filtrerDossiers(
     }
     if (!correspondFiltreEtudiant(dossier, etudiantFiltre)) return false;
     if (!correspondFiltreMetier(dossier, metierFiltre)) return false;
+    if (!correspondFiltreConsentement(dossier, consentementFiltre)) return false;
     if (!correspondAuMoinsUn(dossier.creneaux, creneauxFiltre)) return false;
     if (!correspondAuMoinsUn(dossier.joursDisponibles, joursFiltre)) return false;
     return true;

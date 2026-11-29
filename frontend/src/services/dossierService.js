@@ -21,6 +21,14 @@ export async function listerDossiers({ statut, dispoDebut, vue } = {}) {
   return data;
 }
 
+// Export Excel des consentements RGPD (Admin et RH) : les dossiers EXACTEMENT affichés à l'écran (leurs
+// identifiants) et la description des filtres en cours, conservée dans le journal d'audit. Renvoie le fichier et son nom.
+export async function exporterConsentementsRgpd({ dossierIds, filtres }) {
+  const reponse = await api.post('/dossiers/export-consentements-rgpd', { dossierIds, filtres }, { responseType: 'blob' });
+  const nom = /filename="([^"]+)"/.exec(reponse.headers['content-disposition'] ?? '')?.[1] ?? 'Consentements_RGPD.xlsx';
+  return { blob: reponse.data, nom };
+}
+
 // Corrige la disponibilité d'un candidat "Validé - prêt à l'embauche" — SANS
 // écraser la déclaration d'origine du candidat, voir ModaleDisponibiliteEmbauche.jsx/
 // backend/disponibiliteEmbaucheService.js.

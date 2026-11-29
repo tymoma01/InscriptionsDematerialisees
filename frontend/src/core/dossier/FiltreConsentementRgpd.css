@@ -1,0 +1,24 @@
+/* Filtre « Consentement RGPD » (FiltreConsentementRgpd.jsx) : un titre et deux pastilles sur toute la largeur du
+   bloc de gauche. Forme, hauteur et remplissage « actif » : ceux de .filtres-statut button (FiltresStatut.css). */
+.filtre-consentement-rgpd {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+}
+
+.filtre-consentement-rgpd__titre {
+  color: var(--couleur-texte-secondaire);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.filtre-consentement-rgpd__pastilles {
+  display: flex;
+  gap: var(--espace-petit);
+}
+
+.filtre-consentement-rgpd__pastilles button {
+  flex: 1;
+  white-space: nowrap;
+}

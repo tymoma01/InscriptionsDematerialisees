@@ -1,10 +1,11 @@
 const { Router } = require('express');
-const { rolesDe } = require('../../core/auth/permissions');
+const { rolesDe, aPermission } = require('../../core/auth/permissions');
 const { z } = require('zod');
 // Même interop CJS/ESM que pieces.routes.js (archiver@8, voir son commentaire d'en-tête) —
 // utilisée ici pour l'export ZIP groupé (GET /pieces/export-zip-groupe ci-dessous).
 const { ZipArchive } = require('archiver');
 const dossierService = require('../../core/dossier/dossierService');
+const exportConsentementsRgpd = require('../../core/dossier/exportConsentementsRgpd');
 const disponibiliteEmbaucheService = require('../../core/dossier/disponibiliteEmbaucheService');
 const relanceService = require('../../core/dossier/relanceService');
 const rendezvousService = require('../../core/rendezvous/rendezvousService');
@@ -98,6 +99,8 @@ router.get('/', requirePermission('listeDossiers'), async (req, res, next) => {
       // null pour tous les rôles sauf ceux à périmètre restreint (Inspecteur Hôtellerie) ; `?vue=` n'est
       // pris en compte que pour l'Admin (onglet « Vue Inspecteur Hôtellerie »).
       perimetre: perimetreDossiersPourRequete(rolesDe(req.utilisateur), req.query.vue),
+      // Choix de consentement RGPD : Admin et RH seulement, rien de plus lu ni calculé pour les autres rôles.
+      avecConsentementRgpd: aPermission(rolesDe(req.utilisateur), 'consentementsRgpd'),
     });
     res.json(dossiers);
   } catch (erreur) {
@@ -199,6 +202,45 @@ const exportZipGroupeQuerySchema = z.object({
 function nettoyerSegmentChemin(valeur) {
   return valeur.replace(/[\\/]/g, '-');
 }
+
+const exportConsentementsRgpdBodySchema = z.object({
+  dossierIds: z.array(z.number().int().positive()).min(1, 'Aucun dossier à exporter.').max(10000),
+  // Filtres affichés au moment de l'export, tels que la page les décrit : conservés dans le journal d'audit.
+  filtres: z.record(z.string().max(100), z.string().max(500)).default({}),
+});
+
+// POST /api/dossiers/export-consentements-rgpd { dossierIds, filtres } — fichier Excel (.xlsx) des consentements
+// RGPD des dossiers EXACTEMENT tels qu'affichés à l'écran (la page envoie leurs identifiants : même liste, mêmes
+// filtres). Admin et RH seulement (contrôle serveur, rôles supplémentaires compris). POST et non GET : la liste peut
+// être longue. Aucun NIR ni image de signature dans le fichier ; chaque export est tracé dans journal_audit.
+router.post('/export-consentements-rgpd', requirePermission('consentementsRgpd'), async (req, res, next) => {
+  try {
+    const { dossierIds, filtres } = exportConsentementsRgpdBodySchema.parse(req.body);
+    const bd = await obtenirKnex();
+    const { lignes, contenu } = await exportConsentementsRgpd.exporter(bd, req.entite, [...new Set(dossierIds)]);
+    const nom = exportConsentementsRgpd.nomFichier(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date()));
+    await journalAudit.enregistrerAction(bd, {
+      utilisateurId: req.utilisateur.id,
+      entiteId: req.entite.id,
+      action: 'consentements_rgpd_export',
+      tableCible: 'dossiers',
+      cibleId: 0,
+      donnees: { nombreDossiers: lignes.length, filtres, dossierIds: lignes.map(({ numero }) => numero), fichier: nom },
+      adresseIp: req.ip,
+    });
+    res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.set('Content-Disposition', `attachment; filename="${nom}"`);
+    res.send(contenu);
+  } catch (erreur) {
+    if (erreur instanceof z.ZodError) {
+      return res.status(400).json({ erreur: erreur.issues[0]?.message ?? 'Paramètres invalides.', details: erreur.flatten() });
+    }
+    if (erreur instanceof exportConsentementsRgpd.ErreurDossiersIntrouvables) {
+      return res.status(404).json({ erreur: erreur.message });
+    }
+    next(erreur);
+  }
+});
 
 // GET /api/dossiers/pieces/export-zip-groupe?dossierIds=12,45,67 — une seule archive ZIP pour
 // plusieurs dossiers sélectionnés (barre d'actions groupées, "Dossiers candidats"), un
