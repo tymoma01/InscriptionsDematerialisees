@@ -48,3 +48,37 @@ test('lectureSeule masque « Modifier », même pour un rôle autorisé', async 
   await ouvrir({ lectureSeule: true });
   expect(screen.queryByRole('button', { name: 'Modifier' })).toBeNull();
 });
+
+test('ancien dossier : ACS affichée « ACS (ancienne question) », AME « Non renseigné »', async () => {
+  obtenirInscriptionComplete.mockResolvedValue({
+    candidat: { nom: 'Martin', prenom: 'Sophie', civilite: 'madame' },
+    blocs: { mutuelle: { cas1CmuC: 'non', cas2Acs: 'oui', cas3MutuelleIndividuelle: 'non', cas4MutuelleCollective: 'non' } },
+  });
+  await ouvrir({});
+  expect(screen.getByText('ACS (ancienne question)')).toBeTruthy();
+  expect(screen.getByText('AME')).toBeTruthy();
+  expect(screen.getByText('Non renseigné')).toBeTruthy();
+});
+
+test('nouveau dossier : AME affichée, aucune ligne ACS', async () => {
+  obtenirInscriptionComplete.mockResolvedValue({
+    candidat: { nom: 'Martin', prenom: 'Sophie', civilite: 'madame' },
+    blocs: { mutuelle: { cas1CmuC: 'non', cas2Ame: 'oui', cas3MutuelleIndividuelle: 'non', cas4MutuelleCollective: 'non' } },
+  });
+  await ouvrir({});
+  expect(screen.getByText('AME')).toBeTruthy();
+  expect(screen.queryByText(/ACS/)).toBeNull();
+  expect(screen.queryByText('Non renseigné')).toBeNull();
+});
+
+test('« Modifier » d’un ancien dossier : AME proposée « Non renseigné », ACS absente du formulaire', async () => {
+  obtenirInscriptionComplete.mockResolvedValue({
+    candidat: { nom: 'Martin', prenom: 'Sophie', civilite: 'madame' },
+    blocs: { mutuelle: { cas1CmuC: 'non', cas2Acs: 'oui' } },
+  });
+  await ouvrir({});
+  fireEvent.click(screen.getByRole('button', { name: 'Modifier' }));
+  const select = await screen.findByLabelText('AME');
+  expect(select.value).toBe('');
+  expect(screen.queryByLabelText(/ACS/)).toBeNull();
+});

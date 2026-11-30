@@ -94,7 +94,7 @@ function construirePayload(candidat, index) {
     commentConnu: 'bouche_a_oreille',
     commentConnuPrecision: '',
     cas1CmuC: 'non',
-    cas2Acs: 'non',
+    cas2Ame: 'non',
     cas3MutuelleIndividuelle: 'non',
     cas4MutuelleCollective: 'non',
     certificationAucuneDispense: true,

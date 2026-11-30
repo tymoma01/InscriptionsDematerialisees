@@ -11,8 +11,8 @@ const CAS_DISPENSE = [
     libelle: 'Bénéficiez-vous de la CSS (Complémentaire Santé Solidaire) ?',
   },
   {
-    champ: 'cas2Acs',
-    libelle: "Bénéficiez-vous de l'ACS (Aide au paiement d'une Complémentaire Santé) ?",
+    champ: 'cas2Ame',
+    libelle: "Bénéficiez-vous de l'AME (Aide Médicale de l'État) ?",
   },
   {
     champ: 'cas3MutuelleIndividuelle',
@@ -39,7 +39,7 @@ export default function BlocMutuelle({ valeurs, onChange, onValiditeChange }) {
     resolver: zodResolver(blocMutuelleSchema),
     defaultValues: {
       cas1CmuC: valeurs?.cas1CmuC,
-      cas2Acs: valeurs?.cas2Acs,
+      cas2Ame: valeurs?.cas2Ame,
       cas3MutuelleIndividuelle: valeurs?.cas3MutuelleIndividuelle,
       cas4MutuelleCollective: valeurs?.cas4MutuelleCollective,
       certificationAucuneDispense: valeurs?.certificationAucuneDispense ?? false,

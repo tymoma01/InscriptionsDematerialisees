@@ -209,6 +209,14 @@ function mettreAJourDonneesBloc(trx, { dossierId, blocCode, donnees }) {
     .merge({ donnees: donneesNormalisees, date_maj: trx.fn.now() });
 }
 
+// Données JSON d'un seul bloc d'un dossier (undefined si le bloc n'a jamais été enregistré).
+async function trouverDonneesBloc(trx, dossierId, blocCode) {
+  const ligne = await trx('dossier_donnees_formulaire')
+    .where({ dossier_id: dossierId, bloc_code: blocCode })
+    .first('donnees');
+  return ligne?.donnees;
+}
+
 // Correction d'une erreur de saisie sur l'état civil (bouton "Modifier", voir
 // mettreAJourDonneesBloc ci-dessus pour le même besoin côté blocs JSONB) — jamais nir/nir_iv/
 // nir_hash ici : le NIR n'est ni exposé ni modifiable par cette voie (voir CLAUDE.md, Contraintes
@@ -1089,6 +1097,7 @@ module.exports = {
   trouverCoordonneesCandidat,
   enregistrerDonneesBloc,
   mettreAJourDonneesBloc,
+  trouverDonneesBloc,
   mettreAJourCandidat,
   trouverCharteActive,
   enregistrerSignatureCharte,

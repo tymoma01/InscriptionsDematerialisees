@@ -288,7 +288,8 @@ export default function InformationsInscription({ dossierId, lectureSeule = fals
       commentConnu: disponibilites.commentConnu ?? 'bouche_a_oreille',
       commentConnuPrecision: disponibilites.commentConnuPrecision ?? '',
       cas1CmuC: mutuelle.cas1CmuC ?? 'non',
-      cas2Acs: mutuelle.cas2Acs ?? 'non',
+      // Vide pour un dossier antérieur à la question AME (facultative en modification).
+      cas2Ame: mutuelle.cas2Ame ?? '',
       cas3MutuelleIndividuelle: mutuelle.cas3MutuelleIndividuelle ?? 'non',
       cas4MutuelleCollective: mutuelle.cas4MutuelleCollective ?? 'non',
       certificationAucuneDispense: mutuelle.certificationAucuneDispense ?? false,
@@ -540,9 +541,19 @@ export default function InformationsInscription({ dossierId, lectureSeule = fals
                         <BadgePositifNeutre positif={mutuelle.cas1CmuC === 'oui'} libellePositif="Oui" libelleNeutre="Non" />
                       </div>
                       <div className="informations-inscription__ligne">
-                        <span className="informations-inscription__libelle">ACS</span>
-                        <BadgePositifNeutre positif={mutuelle.cas2Acs === 'oui'} libellePositif="Oui" libelleNeutre="Non" />
+                        <span className="informations-inscription__libelle">AME</span>
+                        {mutuelle.cas2Ame ? (
+                          <BadgePositifNeutre positif={mutuelle.cas2Ame === 'oui'} libellePositif="Oui" libelleNeutre="Non" />
+                        ) : (
+                          <span className="informations-inscription__valeur">Non renseigné</span>
+                        )}
                       </div>
+                      {mutuelle.cas2Acs && (
+                        <div className="informations-inscription__ligne">
+                          <span className="informations-inscription__libelle">ACS (ancienne question)</span>
+                          <BadgePositifNeutre positif={mutuelle.cas2Acs === 'oui'} libellePositif="Oui" libelleNeutre="Non" />
+                        </div>
+                      )}
                       <div className="informations-inscription__ligne">
                         <span className="informations-inscription__libelle">Mutuelle individuelle</span>
                         <BadgePositifNeutre
@@ -879,12 +890,13 @@ export default function InformationsInscription({ dossierId, lectureSeule = fals
                     <h3>Mutuelle d'entreprise</h3>
                     {[
                       ['cas1CmuC', 'CSS'],
-                      ['cas2Acs', 'ACS'],
+                      ['cas2Ame', 'AME'],
                       ['cas3MutuelleIndividuelle', 'Mutuelle individuelle'],
                       ['cas4MutuelleCollective', 'Mutuelle collective'],
                     ].map(([champ, intitule]) => (
                       <Champ key={champ} id={`edition-${champ}`} libelle={intitule}>
                         <select id={`edition-${champ}`} value={brouillon[champ]} onChange={(e) => modifierChamp(champ)(e.target.value)}>
+                          {brouillon[champ] === '' && <option value="">Non renseigné</option>}
                           <option value="non">Non</option>
                           <option value="oui">Oui</option>
                         </select>

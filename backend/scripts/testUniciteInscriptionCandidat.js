@@ -36,7 +36,7 @@ function donneesInscriptionValides(overrides = {}) {
     commentConnu: 'internet',
     commentConnuPrecision: 'recherche google',
     cas1CmuC: 'non',
-    cas2Acs: 'non',
+    cas2Ame: 'non',
     cas3MutuelleIndividuelle: 'non',
     cas4MutuelleCollective: 'non',
     consentementDiffusion: 'refuse',

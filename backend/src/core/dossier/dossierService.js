@@ -126,7 +126,7 @@ const donneesInscriptionSchema = z
     commentConnu: z.enum(COMMENT_CONNU),
     commentConnuPrecision: z.string().trim().optional().default(''),
     cas1CmuC: z.enum(OUI_NON),
-    cas2Acs: z.enum(OUI_NON),
+    cas2Ame: z.enum(OUI_NON),
     cas3MutuelleIndividuelle: z.enum(OUI_NON),
     cas4MutuelleCollective: z.enum(OUI_NON),
     certificationAucuneDispense: z.boolean().default(false),
@@ -224,7 +224,7 @@ const donneesInscriptionSchema = z
   .refine(
     (donnees) =>
       !donnees.certificationAucuneDispense ||
-      [donnees.cas1CmuC, donnees.cas2Acs, donnees.cas3MutuelleIndividuelle, donnees.cas4MutuelleCollective].every(
+      [donnees.cas1CmuC, donnees.cas2Ame, donnees.cas3MutuelleIndividuelle, donnees.cas4MutuelleCollective].every(
         (cas) => cas === 'non',
       ),
     {
@@ -372,7 +372,7 @@ async function inscrireCandidat(entite, donneesBrutes) {
       blocCode: 'mutuelle',
       donnees: {
         cas1CmuC: donnees.cas1CmuC,
-        cas2Acs: donnees.cas2Acs,
+        cas2Ame: donnees.cas2Ame,
         cas3MutuelleIndividuelle: donnees.cas3MutuelleIndividuelle,
         cas4MutuelleCollective: donnees.cas4MutuelleCollective,
         certificationAucuneDispense: donnees.certificationAucuneDispense,
@@ -828,7 +828,9 @@ const modificationInscriptionSchema = z
     commentConnu: z.enum(COMMENT_CONNU),
     commentConnuPrecision: z.string().trim().optional().default(''),
     cas1CmuC: z.enum(OUI_NON),
-    cas2Acs: z.enum(OUI_NON),
+    // Facultative en modification : les dossiers antérieurs à la question AME n'ont aucune réponse
+    // (la valeur vide du formulaire est lue comme « non renseigné »). Obligatoire à l'inscription.
+    cas2Ame: z.preprocess((valeur) => (valeur === '' ? undefined : valeur), z.enum(OUI_NON).optional()),
     cas3MutuelleIndividuelle: z.enum(OUI_NON),
     cas4MutuelleCollective: z.enum(OUI_NON),
     certificationAucuneDispense: z.boolean().default(false),
@@ -906,7 +908,7 @@ const modificationInscriptionSchema = z
   .refine(
     (donnees) =>
       !donnees.certificationAucuneDispense ||
-      [donnees.cas1CmuC, donnees.cas2Acs, donnees.cas3MutuelleIndividuelle, donnees.cas4MutuelleCollective].every(
+      [donnees.cas1CmuC, donnees.cas2Ame ?? 'non', donnees.cas3MutuelleIndividuelle, donnees.cas4MutuelleCollective].every(
         (cas) => cas === 'non',
       ),
     {
@@ -986,12 +988,18 @@ async function modifierInscription(entite, dossierId, donneesBrutes) {
       },
     });
 
+    // L'ancienne réponse ACS n'est plus une question du formulaire mais reste une donnée
+    // enregistrée : l'upsert remplace tout le JSON du bloc, on la reporte donc telle quelle.
+    const mutuelleExistante = await dossierRepository.trouverDonneesBloc(trx, dossierId, 'mutuelle');
+    const ancienneReponseAcs = mutuelleExistante?.cas2Acs;
+
     await dossierRepository.mettreAJourDonneesBloc(trx, {
       dossierId,
       blocCode: 'mutuelle',
       donnees: {
         cas1CmuC: donnees.cas1CmuC,
-        cas2Acs: donnees.cas2Acs,
+        ...(ancienneReponseAcs !== undefined && { cas2Acs: ancienneReponseAcs }),
+        cas2Ame: donnees.cas2Ame,
         cas3MutuelleIndividuelle: donnees.cas3MutuelleIndividuelle,
         cas4MutuelleCollective: donnees.cas4MutuelleCollective,
         certificationAucuneDispense: donnees.certificationAucuneDispense,

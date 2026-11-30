@@ -213,7 +213,7 @@ function payloadInscriptionValide(surcharges = {}) {
     experience: 'aucune',
     commentConnu: 'bouche_a_oreille',
     cas1CmuC: 'non',
-    cas2Acs: 'non',
+    cas2Ame: 'non',
     cas3MutuelleIndividuelle: 'non',
     cas4MutuelleCollective: 'non',
     consentementDiffusion: 'refuse',
@@ -582,4 +582,81 @@ test('calculerDisponibiliteEffective : une correction a TOUJOURS une date de dé
   );
   assert.equal(effective.dateDebut, '2026-09-28');
   assert.notEqual(effective.dateDebut, null);
+});
+
+// --- Question AME (remplace l'ACS) ---
+
+test('inscrireCandidat enregistre cas2Ame dans le bloc mutuelle, sans aucune clé cas2Acs', async (t) => {
+  mockerRestantInscription(t);
+  t.mock.method(dossierRepository, 'trouverCandidatParEmail', async () => undefined);
+  t.mock.method(dossierRepository, 'insererCandidat', async () => 99);
+  await dossierService.inscrireCandidat(ENTITE, payloadInscriptionValide({ nir: '', cas2Ame: 'oui' }));
+  const bloc = dossierRepository.enregistrerDonneesBloc.mock.calls.find((appel) => appel.arguments[1].blocCode === 'mutuelle');
+  assert.equal(bloc.arguments[1].donnees.cas2Ame, 'oui');
+  assert.equal('cas2Acs' in bloc.arguments[1].donnees, false);
+});
+
+test('inscrireCandidat : cas2Ame obligatoire, rien n’est écrit sans réponse', async (t) => {
+  mockerRestantInscription(t);
+  t.mock.method(dossierRepository, 'trouverCandidatParEmail', async () => undefined);
+  const insererMock = t.mock.method(dossierRepository, 'insererCandidat', async () => 99);
+  await assert.rejects(() => dossierService.inscrireCandidat(ENTITE, payloadInscriptionValide({ nir: '', cas2Ame: undefined })));
+  assert.equal(insererMock.mock.callCount(), 0);
+});
+
+test('inscrireCandidat : certification refusée si l’AME est « oui »', async (t) => {
+  mockerRestantInscription(t);
+  t.mock.method(dossierRepository, 'trouverCandidatParEmail', async () => undefined);
+  const insererMock = t.mock.method(dossierRepository, 'insererCandidat', async () => 99);
+  await assert.rejects(() =>
+    dossierService.inscrireCandidat(
+      ENTITE,
+      payloadInscriptionValide({ nir: '', cas2Ame: 'oui', certificationAucuneDispense: true }),
+    ),
+  );
+  assert.equal(insererMock.mock.callCount(), 0);
+});
+
+function payloadModification(surcharges = {}) {
+  const { nir, estEtudiant, consentementDiffusion, charteMention, charteSignatureImage, ...reste } = payloadInscriptionValide();
+  return { ...reste, ...surcharges };
+}
+
+function mockerModification(t, mutuelleExistante) {
+  t.mock.method(db, 'obtenirKnex', async () => ({ transaction: async (fn) => fn(TRX_MARQUEUR) }));
+  t.mock.method(dossierRepository, 'trouverDossierParId', async () => ({ id: 42, candidat_id: 5 }));
+  t.mock.method(dossierRepository, 'trouverCandidatParEmail', async () => undefined);
+  t.mock.method(dossierRepository, 'mettreAJourCandidat', async () => {});
+  t.mock.method(dossierRepository, 'trouverDonneesBloc', async () => mutuelleExistante);
+  t.mock.method(dossierRepository, 'mettreAJourDonneesBloc', async () => {});
+  t.mock.method(dossierRepository, 'trouverInscriptionCompleteParDossierId', async () => ({}));
+}
+
+function blocMutuelleEcrit() {
+  return dossierRepository.mettreAJourDonneesBloc.mock.calls.find((a) => a.arguments[1].blocCode === 'mutuelle').arguments[1].donnees;
+}
+
+test('modifierInscription d’un ancien dossier sans AME : AME facultative, ACS conservée telle quelle', async (t) => {
+  mockerModification(t, { cas1CmuC: 'non', cas2Acs: 'oui', certificationAucuneDispense: false });
+  for (const vide of [undefined, '']) {
+    await dossierService.modifierInscription(ENTITE, 42, payloadModification({ cas2Ame: vide }));
+    const donnees = blocMutuelleEcrit();
+    assert.equal(donnees.cas2Acs, 'oui');
+    assert.equal(donnees.cas2Ame, undefined);
+  }
+});
+
+test('modifierInscription : l’AME renseignée est enregistrée et n’invente pas d’ACS si absente', async (t) => {
+  mockerModification(t, { cas1CmuC: 'non', cas2Ame: 'non' });
+  await dossierService.modifierInscription(ENTITE, 42, payloadModification({ cas2Ame: 'oui' }));
+  const donnees = blocMutuelleEcrit();
+  assert.equal(donnees.cas2Ame, 'oui');
+  assert.equal('cas2Acs' in donnees, false);
+});
+
+test('modifierInscription : certification refusée si l’AME est « oui »', async (t) => {
+  mockerModification(t, {});
+  await assert.rejects(() =>
+    dossierService.modifierInscription(ENTITE, 42, payloadModification({ cas2Ame: 'oui', certificationAucuneDispense: true })),
+  );
 });
