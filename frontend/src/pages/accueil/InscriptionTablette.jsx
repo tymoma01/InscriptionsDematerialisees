@@ -7,6 +7,9 @@ import iconeAccecitHotellerie from '../../assets/icone-accecit-hotellerie.png';
 import iconeAccecitTertiaire from '../../assets/icone-accecit-tertiaire.png';
 import PiedDePageFormulaire from './PiedDePageFormulaire';
 import FiligraneFormulaire from './FiligraneFormulaire';
+import ChoixLangue from './ChoixLangue';
+import { LangueProvider, traduire } from '../../core/i18n/LangueContext';
+import { LANGUES, LANGUE_PAR_DEFAUT } from '../../core/i18n/langues';
 import './InscriptionTablette.css';
 
 // Logos des sous-marques : icône (image) + texte (HTML) plutôt qu'un unique visuel figé, pour
@@ -36,7 +39,12 @@ export default function InscriptionTablette() {
   // null tant que la config n'a pas encore été récupérée — sert de garde d'affichage ci-dessous,
   // même patron que blocsQuestionnaire dans GrilleEvaluation.jsx.
   const [configBlocs, setConfigBlocs] = useState(null);
-  const [erreurConfig, setErreurConfig] = useState(null);
+  const [erreurConfig, setErreurConfig] = useState(false);
+
+  // null tant que le candidat n'a pas choisi : l'écran de choix de langue précède le formulaire.
+  // Le changer en cours de saisie ne perd rien, les valeurs vivent dans le moteur du formulaire.
+  const [langue, setLangue] = useState(null);
+  const t = (cle, params) => traduire(langue ?? LANGUE_PAR_DEFAUT, cle, params);
 
   useEffect(() => {
     let annule = false;
@@ -45,7 +53,7 @@ export default function InscriptionTablette() {
         if (!annule) setConfigBlocs(blocs);
       })
       .catch(() => {
-        if (!annule) setErreurConfig("Impossible de charger le formulaire d'inscription. Rechargez la page.");
+        if (!annule) setErreurConfig(true);
       });
     return () => {
       annule = true;
@@ -63,7 +71,7 @@ export default function InscriptionTablette() {
   }, []);
 
   return (
-    <main className="page-inscription-tablette">
+    <main className="page-inscription-tablette" lang={langue ?? LANGUE_PAR_DEFAUT}>
       <FiligraneFormulaire />
       <header className="page-inscription-tablette__entete">
         <div className="page-inscription-tablette__entete-contenu">
@@ -79,22 +87,38 @@ export default function InscriptionTablette() {
         </div>
       </header>
       <div className="page-inscription-tablette__contenu">
-        {dossierIdConfirmation ? (
-          <ConfirmationInscription dossierId={dossierIdConfirmation} />
-        ) : (
-          <>
-            <h1>Inscription candidat</h1>
-            <p className="page-inscription-tablette__mention-obligatoire">* Champs obligatoires</p>
-            {erreurConfig && <p role="alert">{erreurConfig}</p>}
-            {!erreurConfig && !configBlocs && <p>Chargement du formulaire…</p>}
-            {configBlocs && (
-              <FormulaireInscription
-                configBlocs={configBlocs}
-                onInscriptionReussie={({ dossierId }) => setDossierIdConfirmation(dossierId)}
-              />
-            )}
-          </>
-        )}
+        <LangueProvider langue={langue ?? LANGUE_PAR_DEFAUT}>
+          {dossierIdConfirmation ? (
+            <ConfirmationInscription dossierId={dossierIdConfirmation} />
+          ) : !langue ? (
+            <ChoixLangue onChoisir={setLangue} />
+          ) : (
+            <>
+              <div className="page-inscription-tablette__titre">
+                <h1>{t('page.titre')}</h1>
+                <label className="page-inscription-tablette__langue">
+                  {t('langue.libelle')}
+                  <select value={langue} onChange={(evenement) => setLangue(evenement.target.value)}>
+                    {LANGUES.map((option) => (
+                      <option key={option.code} value={option.code} lang={option.code}>
+                        {option.nom}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <p className="page-inscription-tablette__mention-obligatoire">{t('page.champsObligatoires')}</p>
+              {erreurConfig && <p role="alert">{t('page.erreurChargement')}</p>}
+              {!erreurConfig && !configBlocs && <p>{t('page.chargement')}</p>}
+              {configBlocs && (
+                <FormulaireInscription
+                  configBlocs={configBlocs}
+                  onInscriptionReussie={({ dossierId }) => setDossierIdConfirmation(dossierId)}
+                />
+              )}
+            </>
+          )}
+        </LangueProvider>
       </div>
       <PiedDePageFormulaire />
     </main>

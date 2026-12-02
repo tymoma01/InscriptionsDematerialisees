@@ -1,34 +1,23 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useTraduction } from '../../i18n/LangueContext';
 import { useEffect } from 'react';
 import { blocMutuelleSchema } from './BlocMutuelle.schema';
 import { propsRadioAccessible } from '../radioAccessible';
 import './BlocMutuelle.css';
 
+// Libellés : clés `mutuelle.<champ>` des traductions (core/i18n).
 const CAS_DISPENSE = [
-  {
-    champ: 'cas1CmuC',
-    libelle: 'Bénéficiez-vous de la CSS (Complémentaire Santé Solidaire) ?',
-  },
-  {
-    champ: 'cas2Ame',
-    libelle: "Bénéficiez-vous de l'AME (Aide Médicale de l'État) ?",
-  },
-  {
-    champ: 'cas3MutuelleIndividuelle',
-    libelle:
-      "Bénéficiez-vous d'une mutuelle individuelle au moment de la mise en place du régime obligatoire de l'entreprise ?",
-  },
-  {
-    champ: 'cas4MutuelleCollective',
-    libelle:
-      "Bénéficiez-vous d'une mutuelle collective (y compris ayant droit d'un dispositif de prévoyance complémentaire de la SNCF, l'ENIM, l'IEG...) ?",
-  },
+  { champ: 'cas1CmuC' },
+  { champ: 'cas2Ame' },
+  { champ: 'cas3MutuelleIndividuelle' },
+  { champ: 'cas4MutuelleCollective' },
 ];
 
 // Bloc générique "mutuelle" : même contrat que les autres blocs (valeurs, onChange,
 // onValiditeChange) — rendu par BlocRenderer via blocRegistry, aucune connaissance du parcours global.
 export default function BlocMutuelle({ valeurs, onChange, onValiditeChange }) {
+  const { t } = useTraduction();
   const {
     register,
     formState: { errors, isValid },
@@ -69,12 +58,12 @@ export default function BlocMutuelle({ valeurs, onChange, onValiditeChange }) {
 
   return (
     <fieldset className="bloc-formulaire bloc-mutuelle">
-      <legend>Mutuelle d'entreprise</legend>
+      <legend>{t('mutuelle.titre')}</legend>
 
       {CAS_DISPENSE.map((cas) => (
         <fieldset key={cas.champ}>
           <legend>
-            {cas.libelle}&nbsp;<span className="champ-obligatoire">*</span>
+            {t(`mutuelle.${cas.champ}`)}&nbsp;<span className="champ-obligatoire">*</span>
           </legend>
           <label htmlFor={`${cas.champ}-oui`}>
             <input
@@ -89,7 +78,7 @@ export default function BlocMutuelle({ valeurs, onChange, onValiditeChange }) {
                 valeurCourante: valeursSaisies[cas.champ],
               })}
             />
-            Oui
+            {t('commun.oui')}
           </label>
           <label htmlFor={`${cas.champ}-non`}>
             <input
@@ -104,9 +93,9 @@ export default function BlocMutuelle({ valeurs, onChange, onValiditeChange }) {
                 valeurCourante: valeursSaisies[cas.champ],
               })}
             />
-            Non
+            {t('commun.non')}
           </label>
-          {errors[cas.champ] && <p role="alert">{errors[cas.champ].message}</p>}
+          {errors[cas.champ] && <p role="alert">{t(errors[cas.champ].message)}</p>}
         </fieldset>
       ))}
 
@@ -117,10 +106,9 @@ export default function BlocMutuelle({ valeurs, onChange, onValiditeChange }) {
           disabled={!aucuneDispense}
           {...register('certificationAucuneDispense')}
         />
-        Je certifie n'avoir aucun des justificatifs me dispensant d'adhérer à la mutuelle obligatoire à
-        compter du 01/01/2016
+        {t('mutuelle.certification')}
       </label>
-      {errors.certificationAucuneDispense && <p role="alert">{errors.certificationAucuneDispense.message}</p>}
+      {errors.certificationAucuneDispense && <p role="alert">{t(errors.certificationAucuneDispense.message)}</p>}
     </fieldset>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { recupererSessionCourante } from '../../services/authService';
+import { useTraduction } from '../../core/i18n/LangueContext';
 import './ConfirmationInscription.css';
 
 const routePieces = (dossierId) => `/accueil/dossiers/${dossierId}/pieces`;
@@ -33,6 +34,7 @@ function IconeTablette() {
 // (CLAUDE.md, étape 3 du parcours) sans repasser par le tableau de bord de recherche de dossier.
 export default function ConfirmationInscription({ dossierId }) {
   const navigate = useNavigate();
+  const { t } = useTraduction();
   const [verificationEnCours, setVerificationEnCours] = useState(false);
 
   const chargerPiecesJustificatives = async () => {
@@ -56,14 +58,15 @@ export default function ConfirmationInscription({ dossierId }) {
       <p className="confirmation-inscription__message">
         <span className="confirmation-inscription__ligne confirmation-inscription__ligne--succes">
           <IconeSucces />
-          Votre inscription est enregistrée avec succès.
+          {t('confirmation.succes')}
         </span>
         <span className="confirmation-inscription__ligne">
           <IconeTablette />
-          Merci de rendre la tablette à l'accueil
+          {t('confirmation.rendreTablette')}
         </span>
       </p>
-      <button type="button" onClick={chargerPiecesJustificatives} disabled={verificationEnCours}>
+      {/* Bouton destiné à l'agent d'accueil : toujours en français. */}
+      <button type="button" lang="fr" onClick={chargerPiecesJustificatives} disabled={verificationEnCours}>
         CHARGER LES PIÈCES JUSTIFICATIVES
       </button>
     </div>

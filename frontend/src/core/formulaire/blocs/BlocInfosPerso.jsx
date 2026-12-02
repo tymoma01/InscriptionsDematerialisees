@@ -1,8 +1,9 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useTraduction } from '../../i18n/LangueContext';
 import { useEffect, useState } from 'react';
 import { blocInfosPersoSchema, NIR_REGEX } from './BlocInfosPerso.schema';
-import { NATIONALITES } from './nationalites';
+import { optionsNationalites } from '../../i18n/nationalitesTraduites';
 import { propsChampNumeriqueMasque } from '../masqueNumerique';
 import { propsRadioAccessible } from '../radioAccessible';
 import { verifierDisponibilite } from '../../../services/candidatService';
@@ -36,7 +37,7 @@ function calculerErreurCoherenceNir({ nir, civilite, dateNaissance }) {
   if (civilite) {
     const chiffreSexeAttendu = civilite === 'monsieur' ? '1' : '2';
     if (nir.charAt(0) !== chiffreSexeAttendu) {
-      return 'Le premier chiffre du NIR ne correspond pas à la civilité renseignée';
+      return 'erreur.nirCivilite';
     }
   }
 
@@ -45,27 +46,23 @@ function calculerErreurCoherenceNir({ nir, civilite, dateNaissance }) {
     const moisNaissance = dateNaissance.slice(5, 7);
 
     if (nir.slice(1, 3) !== anneeNaissance.slice(2)) {
-      return "Les chiffres 2 et 3 du NIR ne correspondent pas à l'année de naissance renseignée";
+      return 'erreur.nirAnnee';
     }
     if (nir.slice(3, 5) !== moisNaissance) {
-      return 'Les chiffres 4 et 5 du NIR ne correspondent pas au mois de naissance renseigné';
+      return 'erreur.nirMois';
     }
   }
 
   return null;
 }
 
-const SITUATIONS_FAMILIALES = [
-  { code: 'celibataire', libelle: 'Célibataire' },
-  { code: 'marie', libelle: 'Marié(e)' },
-  { code: 'pacse', libelle: 'Pacsé(e)' },
-  { code: 'divorce', libelle: 'Divorcé(e)' },
-  { code: 'veuf', libelle: 'Veuf/Veuve' },
-];
+// Libellés : clés `situation.<code>` des traductions (core/i18n).
+const SITUATIONS_FAMILIALES = ['celibataire', 'marie', 'pacse', 'divorce', 'veuf'];
 
 // Bloc générique "informations personnelles" : rendu par BlocRenderer via blocRegistry,
 // ne connaît rien du parcours global (étapes, autres blocs) — seulement ses propres champs.
 export default function BlocInfosPerso({ valeurs, onChange, onValiditeChange }) {
+  const { t, langue } = useTraduction();
   const {
     register,
     formState: { errors, isValid },
@@ -137,7 +134,7 @@ export default function BlocInfosPerso({ valeurs, onChange, onValiditeChange }) 
     if (!nir || errors.nir || erreurCoherenceNir) return;
     try {
       const disponible = await verifierDisponibilite('nir', nir);
-      setErreurDisponibiliteNir(disponible ? null : 'Ce numéro de sécurité sociale est déjà utilisé.');
+      setErreurDisponibiliteNir(disponible ? null : 'erreur.nirDejaUtilise');
     } catch {
       // Panne réseau ponctuelle : ne pas bloquer la saisie, la vérification finale à la
       // soumission reste le filet de sécurité.
@@ -149,7 +146,7 @@ export default function BlocInfosPerso({ valeurs, onChange, onValiditeChange }) 
 
   return (
     <fieldset className="bloc-formulaire bloc-infos-perso">
-      <legend>Informations personnelles</legend>
+      <legend>{t('infosPerso.titre')}</legend>
 
       <div className="bloc-infos-perso__champ-pleine-largeur">
         {/* Classes dédiées (pas juste fieldset/legend) : nécessaire pour que le reset de mise en
@@ -158,7 +155,7 @@ export default function BlocInfosPerso({ valeurs, onChange, onValiditeChange }) 
             détaillé là-bas. */}
         <fieldset className="bloc-infos-perso__fieldset-civilite">
           <legend className="bloc-infos-perso__legende-civilite">
-            Civilité&nbsp;<span className="champ-obligatoire">*</span>
+            {t('infosPerso.civilite')}&nbsp;<span className="champ-obligatoire">*</span>
           </legend>
           <div className="bloc-infos-perso__options">
             <label htmlFor="civilite-monsieur">
@@ -174,7 +171,7 @@ export default function BlocInfosPerso({ valeurs, onChange, onValiditeChange }) 
                   valeurCourante: civiliteSelectionnee,
                 })}
               />
-              Monsieur
+              {t('infosPerso.monsieur')}
             </label>
             <label htmlFor="civilite-madame">
               <input
@@ -189,85 +186,85 @@ export default function BlocInfosPerso({ valeurs, onChange, onValiditeChange }) 
                   valeurCourante: civiliteSelectionnee,
                 })}
               />
-              Madame
+              {t('infosPerso.madame')}
             </label>
           </div>
         </fieldset>
-        {errors.civilite && <p role="alert">{errors.civilite.message}</p>}
+        {errors.civilite && <p role="alert">{t(errors.civilite.message)}</p>}
       </div>
 
       <div className="bloc-infos-perso__champ-pleine-largeur">
         <label htmlFor="nom">
-          Nom&nbsp;<span className="champ-obligatoire">*</span>
+          {t('infosPerso.nom')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <input id="nom" type="text" autoComplete="family-name" {...register('nom')} />
-        {errors.nom && <p role="alert">{errors.nom.message}</p>}
+        {errors.nom && <p role="alert">{t(errors.nom.message)}</p>}
       </div>
 
       <div className="bloc-infos-perso__champ-pleine-largeur">
         <label htmlFor="prenom">
-          Prénom&nbsp;<span className="champ-obligatoire">*</span>
+          {t('infosPerso.prenom')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <input id="prenom" type="text" autoComplete="given-name" {...register('prenom')} />
-        {errors.prenom && <p role="alert">{errors.prenom.message}</p>}
+        {errors.prenom && <p role="alert">{t(errors.prenom.message)}</p>}
       </div>
 
       <div className="bloc-infos-perso__champ-pleine-largeur">
-        <label htmlFor="nomNaissance">Nom de naissance</label>
+        <label htmlFor="nomNaissance">{t('infosPerso.nomNaissance')}</label>
         <input id="nomNaissance" type="text" {...register('nomNaissance')} />
-        {errors.nomNaissance && <p role="alert">{errors.nomNaissance.message}</p>}
+        {errors.nomNaissance && <p role="alert">{t(errors.nomNaissance.message)}</p>}
       </div>
 
       <div className="bloc-infos-perso__champ-pleine-largeur">
         <label htmlFor="dateNaissance">
-          Date de naissance&nbsp;<span className="champ-obligatoire">*</span>
+          {t('infosPerso.dateNaissance')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <input id="dateNaissance" type="date" {...register('dateNaissance')} />
-        {errors.dateNaissance && <p role="alert">{errors.dateNaissance.message}</p>}
+        {errors.dateNaissance && <p role="alert">{t(errors.dateNaissance.message)}</p>}
       </div>
 
       <div className="bloc-infos-perso__champ-pleine-largeur">
         <label htmlFor="lieuNaissance">
-          Lieu de naissance&nbsp;<span className="champ-obligatoire">*</span>
+          {t('infosPerso.lieuNaissance')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <input id="lieuNaissance" type="text" {...register('lieuNaissance')} />
-        {errors.lieuNaissance && <p role="alert">{errors.lieuNaissance.message}</p>}
+        {errors.lieuNaissance && <p role="alert">{t(errors.lieuNaissance.message)}</p>}
       </div>
 
       <div className="bloc-infos-perso__champ-pleine-largeur">
         <label htmlFor="nationalite">
-          Nationalité&nbsp;<span className="champ-obligatoire">*</span>
+          {t('infosPerso.nationalite')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <select id="nationalite" {...register('nationalite')}>
-          <option value="">Sélectionner...</option>
-          {NATIONALITES.map((nationalite) => (
-            <option key={nationalite} value={nationalite}>
-              {nationalite}
+          <option value="">{t('commun.selectionner')}</option>
+          {optionsNationalites(langue).map((option) => (
+            <option key={option.valeur} value={option.valeur}>
+              {option.libelle}
             </option>
           ))}
         </select>
-        {errors.nationalite && <p role="alert">{errors.nationalite.message}</p>}
+        {errors.nationalite && <p role="alert">{t(errors.nationalite.message)}</p>}
       </div>
 
       <div className="bloc-infos-perso__champ-pleine-largeur">
         <label htmlFor="situationFamiliale">
-          Situation familiale&nbsp;<span className="champ-obligatoire">*</span>
+          {t('infosPerso.situationFamiliale')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <select id="situationFamiliale" {...register('situationFamiliale')}>
-          <option value="">Sélectionner...</option>
-          {SITUATIONS_FAMILIALES.map((situation) => (
-            <option key={situation.code} value={situation.code}>
-              {situation.libelle}
+          <option value="">{t('commun.selectionner')}</option>
+          {SITUATIONS_FAMILIALES.map((code) => (
+            <option key={code} value={code}>
+              {t(`situation.${code}`)}
             </option>
           ))}
         </select>
-        {errors.situationFamiliale && <p role="alert">{errors.situationFamiliale.message}</p>}
+        {errors.situationFamiliale && <p role="alert">{t(errors.situationFamiliale.message)}</p>}
       </div>
 
       <div className="bloc-infos-perso__champ-pleine-largeur">
         {/* Facultatif : pas d'astérisque obligatoire, voir
             BlocInfosPerso.schema.js. */}
-        <label htmlFor="nir">N° de sécurité sociale</label>
+        <label htmlFor="nir">{t('infosPerso.nir')}</label>
         <input
           id="nir"
           name="nir"
@@ -277,9 +274,9 @@ export default function BlocInfosPerso({ valeurs, onChange, onValiditeChange }) 
           {...propsNir}
           onBlur={gererBlurNir}
         />
-        {errors.nir && <p role="alert">{errors.nir.message}</p>}
-        {!errors.nir && erreurCoherenceNir && <p role="alert">{erreurCoherenceNir}</p>}
-        {!errors.nir && !erreurCoherenceNir && erreurDisponibiliteNir && <p role="alert">{erreurDisponibiliteNir}</p>}
+        {errors.nir && <p role="alert">{t(errors.nir.message)}</p>}
+        {!errors.nir && erreurCoherenceNir && <p role="alert">{t(erreurCoherenceNir)}</p>}
+        {!errors.nir && !erreurCoherenceNir && erreurDisponibiliteNir && <p role="alert">{t(erreurDisponibiliteNir)}</p>}
       </div>
     </fieldset>
   );

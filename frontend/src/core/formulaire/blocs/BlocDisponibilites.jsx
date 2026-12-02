@@ -1,67 +1,50 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useRef } from 'react';
+import { useTraduction } from '../../i18n/LangueContext';
 import { blocDisponibilitesSchema } from './BlocDisponibilites.schema';
 import { propsRadioAccessible } from '../radioAccessible';
-import { LIBELLES_POSTE, POSTES_BUREAU, POSTES_HOTEL } from '../../referentiels/postes';
+import { POSTES_BUREAU, POSTES_HOTEL } from '../../referentiels/postes';
 import './BlocDisponibilites.css';
 
-const OPTIONS_POSTES_BUREAU = POSTES_BUREAU.map((code) => ({ code, libelle: LIBELLES_POSTE[code] }));
-const OPTIONS_POSTES_HOTEL = POSTES_HOTEL.map((code) => ({ code, libelle: LIBELLES_POSTE[code] }));
+// Libellés des options : clés de traduction (core/i18n) construites à partir de chaque code
+// (`poste.<code>`, `creneau.<code>`, `jour.<code>`…). Les plages horaires bureau s'affichent telles quelles.
+const OPTIONS_POSTES_BUREAU = POSTES_BUREAU.map((code) => ({ code, cle: `poste.${code}` }));
+const OPTIONS_POSTES_HOTEL = POSTES_HOTEL.map((code) => ({ code, cle: `poste.${code}` }));
 
 // Deux sous-blocs "Créneaux souhaités" distincts selon le type de poste (voir
 // BlocDisponibilites.schema.js pour le vocabulaire de codes correspondant, CRENEAUX_HOTEL/
 // CRENEAUX_BUREAU) — un seul affiché à la fois, jamais les deux ensemble (voir typePosteSelectionne
 // plus bas), même patron que Poste recherché (bureau)/(hôtel).
-const CRENEAUX_HOTEL = [
-  { code: 'matin', libelle: 'Matin' },
-  { code: 'midi', libelle: 'Midi' },
-  { code: 'soir', libelle: 'Soir' },
-];
-const CRENEAUX_BUREAU = [
-  { code: '6h-9h', libelle: '6h-9h' },
-  { code: '9h-18h', libelle: '9h-18h' },
-  { code: '18h-21h', libelle: '18h-21h' },
-];
+const CRENEAUX_HOTEL = ['matin', 'midi', 'soir'].map((code) => ({ code, cle: `creneau.${code}` }));
+const CRENEAUX_BUREAU = ['6h-9h', '9h-18h', '18h-21h'].map((code) => ({ code, cle: code }));
 
-const JOURS = [
-  { code: 'lundi', libelle: 'Lundi' },
-  { code: 'mardi', libelle: 'Mardi' },
-  { code: 'mercredi', libelle: 'Mercredi' },
-  { code: 'jeudi', libelle: 'Jeudi' },
-  { code: 'vendredi', libelle: 'Vendredi' },
-  { code: 'samedi', libelle: 'Samedi' },
-  { code: 'dimanche', libelle: 'Dimanche' },
-];
+const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'].map((code) => ({
+  code,
+  cle: `jour.${code}`,
+}));
 
 // Jours dont la présence est obligatoire côté hôtellerie (activité du week-end) — même paire que
 // le .refine dédié de BlocDisponibilites.schema.js, dupliqué ici tel quel plutôt que partagé
 // (deux codes, pas de quoi justifier un import croisé composant/schéma).
 const JOURS_WEEK_END_HOTEL = ['samedi', 'dimanche'];
 
-const LANGUES = [
-  { code: 'francais', libelle: 'Français' },
-  { code: 'anglais', libelle: 'Anglais' },
-  { code: 'autre', libelle: 'Autre' },
-];
+const LANGUES = ['francais', 'anglais', 'autre'].map((code) => ({ code, cle: `langueParlee.${code}` }));
 
-const COMMENT_CONNU = [
-  { code: 'bouche_a_oreille', libelle: 'Bouche à oreille' },
-  { code: 'internet', libelle: 'Internet' },
-  { code: 'cooptation', libelle: 'Cooptation' },
-  { code: 'autre', libelle: 'Autre' },
-];
+const COMMENT_CONNU = ['bouche_a_oreille', 'internet', 'cooptation', 'autre'].map((code) => ({
+  code,
+  cle: `commentConnu.${code}`,
+}));
 
-const EXPERIENCE = [
-  { code: 'aucune', libelle: "Pas d'expérience" },
-  { code: 'plus_6_mois', libelle: 'Plus de 6 mois' },
-  { code: 'plus_2_ans', libelle: 'Plus de 2 ans' },
-  { code: 'plus_5_ans', libelle: 'Plus de 5 ans' },
-];
+const EXPERIENCE = ['aucune', 'plus_6_mois', 'plus_2_ans', 'plus_5_ans'].map((code) => ({
+  code,
+  cle: `experience.${code}`,
+}));
 
 // Bloc générique "disponibilités" : même contrat que BlocCoordonnees (valeurs, onChange,
 // onValiditeChange) — rendu par BlocRenderer via blocRegistry, aucune connaissance du parcours global.
 export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange }) {
+  const { t } = useTraduction();
   const {
     register,
     formState: { errors, isValid },
@@ -132,7 +115,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
     typePosteSelectionne === 'hotel' &&
     joursDisponiblesSaisis.length > 0 &&
     !(joursDisponiblesSaisis.includes('samedi') && joursDisponiblesSaisis.includes('dimanche'))
-      ? 'Les postes en hôtellerie nécessitent une disponibilité le week-end (samedi et dimanche)'
+      ? 'erreur.weekEndHotel'
       : null;
   // Même contournement que erreurWeekEndHotel ci-dessus (le .refine() correspondant,
   // BlocDisponibilites.schema.js, bloque déjà correctement isValid/"Suivant" mais ne remonte pas
@@ -144,7 +127,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
   const erreurCreneauxBureau =
     typePosteSelectionne === 'bureau' &&
     !(creneauxSaisis.includes('6h-9h') || creneauxSaisis.includes('18h-21h'))
-      ? 'Sélectionnez au moins un créneau 6h-9h ou 18h-21h (9h-18h seul ne suffit pas)'
+      ? 'erreur.creneauxBureau'
       : null;
   const autrePosteBureauCoche = (valeursSaisies.posteBureau ?? []).includes('autres');
   const experienceSelectionnee = valeursSaisies.experience;
@@ -196,7 +179,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
 
   return (
     <fieldset className="bloc-formulaire bloc-disponibilites">
-      <legend>Disponibilités</legend>
+      <legend>{t('disponibilites.titre')}</legend>
 
       {/* Type de poste recherché en tout début de bloc, juste au-dessus de "Disponible
           immédiatement" (décision utilisateur, 2026-08-17) — inchangé par ailleurs (contenu,
@@ -204,7 +187,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
           choix et affichées plus bas, après Langues parlées, comme avant ce déplacement). */}
       <fieldset>
         <legend>
-          Type de poste recherché&nbsp;<span className="champ-obligatoire">*</span>
+          {t('disponibilites.typePoste')}&nbsp;<span className="champ-obligatoire">*</span>
         </legend>
         <div className="bloc-disponibilites__options">
           <label htmlFor="typePoste-bureau">
@@ -220,7 +203,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
                 valeurCourante: typePosteSelectionne,
               })}
             />
-            Bureau
+            {t('disponibilites.bureau')}
           </label>
           <label htmlFor="typePoste-hotel">
             <input
@@ -235,11 +218,11 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
                 valeurCourante: typePosteSelectionne,
               })}
             />
-            Hôtel
+            {t('disponibilites.hotel')}
           </label>
         </div>
       </fieldset>
-      {errors.typePoste && <p role="alert">{errors.typePoste.message}</p>}
+      {errors.typePoste && <p role="alert">{t(errors.typePoste.message)}</p>}
 
       {/* « Êtes-vous étudiant ? » : EXACTEMENT le même rendu que « Disponible immédiatement »
           ci-dessous (pastilles Oui/Non, commit 42910db), mais AUCUNE réponse sélectionnée par défaut —
@@ -247,8 +230,9 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
           désélectionne l'autre. Transmis au serveur en booléen `estEtudiant` (voir onChange plus haut). */}
       <div className="bloc-disponibilites__case-immediate">
         <span id="reponseEtudiant-label">
-          {/* Espace insécable avant « ? » : « étudiant ? * » jamais coupé (sinon « ? * » seul à la ligne sur téléphone). */}
-          Êtes-vous étudiant&nbsp;?&nbsp;<span className="champ-obligatoire">*</span>
+          {/* Espace insécable avant « ? » dans le texte français (fr.js) et avant l'astérisque :
+              « étudiant ? * » jamais coupé. */}
+          {t('disponibilites.etudiant')}&nbsp;<span className="champ-obligatoire">*</span>
         </span>
         <div className="bloc-disponibilites__bouton-bascule-groupe" role="group" aria-labelledby="reponseEtudiant-label">
           <button
@@ -258,7 +242,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
             aria-pressed={valeursSaisies.reponseEtudiant === 'oui'}
             onClick={() => setValue('reponseEtudiant', 'oui', { shouldValidate: true, shouldTouch: true })}
           >
-            Oui
+            {t('commun.oui')}
           </button>
           <button
             type="button"
@@ -267,11 +251,11 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
             aria-pressed={valeursSaisies.reponseEtudiant === 'non'}
             onClick={() => setValue('reponseEtudiant', 'non', { shouldValidate: true, shouldTouch: true })}
           >
-            Non
+            {t('commun.non')}
           </button>
         </div>
       </div>
-      {errors.reponseEtudiant && <p role="alert">{errors.reponseEtudiant.message}</p>}
+      {errors.reponseEtudiant && <p role="alert">{t(errors.reponseEtudiant.message)}</p>}
 
       {/* Paire de boutons Oui/Non (remplace le bouton bascule unique du 2026-10-01, décision
           utilisateur : un seul bouton "Disponible immédiatement" qui s'éteint au clic ne
@@ -280,7 +264,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
           que FiltreEntite.jsx, mais exclusif ici (un setValue direct sur la valeur visée, jamais
           une bascule de l'état courant) plutôt qu'un Set indépendamment cochable. */}
       <div className="bloc-disponibilites__case-immediate">
-        <span id="disponibiliteImmediate-label">Disponible immédiatement</span>
+        <span id="disponibiliteImmediate-label">{t('disponibilites.disponibleImmediatement')}</span>
         <div
           className="bloc-disponibilites__bouton-bascule-groupe"
           role="group"
@@ -292,7 +276,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
             aria-pressed={disponibleImmediatement}
             onClick={() => setValue('disponibiliteImmediate', true, { shouldValidate: true })}
           >
-            Oui
+            {t('commun.oui')}
           </button>
           <button
             type="button"
@@ -300,7 +284,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
             aria-pressed={!disponibleImmediatement}
             onClick={() => setValue('disponibiliteImmediate', false, { shouldValidate: true })}
           >
-            Non
+            {t('commun.non')}
           </button>
         </div>
       </div>
@@ -309,16 +293,16 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
         <div className="bloc-disponibilites__dates">
           <div>
             <label htmlFor="dateDebut">
-              Date de début de disponibilité&nbsp;<span className="champ-obligatoire">*</span>
+              {t('disponibilites.dateDebut')}&nbsp;<span className="champ-obligatoire">*</span>
             </label>
             <input id="dateDebut" type="date" {...register('dateDebut')} />
-            {errors.dateDebut && <p role="alert">{errors.dateDebut.message}</p>}
+            {errors.dateDebut && <p role="alert">{t(errors.dateDebut.message)}</p>}
           </div>
 
           <div>
-            <label htmlFor="dateFin">Date de fin de disponibilité</label>
+            <label htmlFor="dateFin">{t('disponibilites.dateFin')}</label>
             <input id="dateFin" type="date" {...register('dateFin')} />
-            {errors.dateFin && <p role="alert">{errors.dateFin.message}</p>}
+            {errors.dateFin && <p role="alert">{t(errors.dateFin.message)}</p>}
           </div>
         </div>
       )}
@@ -342,7 +326,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
                   value={creneau.code}
                   {...register('creneaux')}
                 />
-                {creneau.libelle}
+                {t(creneau.cle)}
               </label>
             ))}
           </div>
@@ -362,18 +346,18 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
                   value={creneau.code}
                   {...register('creneaux')}
                 />
-                {creneau.libelle}
+                {t(creneau.cle)}
               </label>
             ))}
           </div>
         </fieldset>
       )}
-      {errors.creneaux && <p role="alert">{errors.creneaux.message}</p>}
-      {!errors.creneaux && erreurCreneauxBureau && <p role="alert">{erreurCreneauxBureau}</p>}
+      {errors.creneaux && <p role="alert">{t(errors.creneaux.message)}</p>}
+      {!errors.creneaux && erreurCreneauxBureau && <p role="alert">{t(erreurCreneauxBureau)}</p>}
 
       <fieldset>
         <legend>
-          Jours disponibles&nbsp;<span className="champ-obligatoire">*</span>
+          {t('disponibilites.jours')}&nbsp;<span className="champ-obligatoire">*</span>
         </legend>
         <div className="bloc-disponibilites__options">
           {JOURS.map((jour) => (
@@ -384,7 +368,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
                 value={jour.code}
                 {...register('joursDisponibles')}
               />
-              {jour.libelle}
+              {t(jour.cle)}
               {/* Astérisque supplémentaire sur Samedi/Dimanche uniquement pour l'hôtellerie (voir
                   le .refine dédié, BlocDisponibilites.schema.js) — les autres jours restent
                   couverts par le seul astérisque générique du <legend> ("au moins un jour"). Ne
@@ -395,11 +379,11 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
           ))}
         </div>
       </fieldset>
-      {errors.joursDisponibles && <p role="alert">{errors.joursDisponibles.message}</p>}
-      {!errors.joursDisponibles && erreurWeekEndHotel && <p role="alert">{erreurWeekEndHotel}</p>}
+      {errors.joursDisponibles && <p role="alert">{t(errors.joursDisponibles.message)}</p>}
+      {!errors.joursDisponibles && erreurWeekEndHotel && <p role="alert">{t(erreurWeekEndHotel)}</p>}
 
       <fieldset>
-        <legend>Langues parlées</legend>
+        <legend>{t('disponibilites.langues')}</legend>
         <div className="bloc-disponibilites__options">
           {LANGUES.map((langue) => (
             <label key={langue.code} htmlFor={`langue-${langue.code}`}>
@@ -409,7 +393,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
                 value={langue.code}
                 {...register('languesParlees')}
               />
-              {langue.libelle}
+              {t(langue.cle)}
             </label>
           ))}
         </div>
@@ -418,10 +402,10 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
       {autreLangueCochee && (
         <div className="bloc-disponibilites__champ-precision">
           <label htmlFor="autreLanguePrecision">
-            Précisez la langue&nbsp;<span className="champ-obligatoire">*</span>
+            {t('disponibilites.precisezLangue')}&nbsp;<span className="champ-obligatoire">*</span>
           </label>
           <input id="autreLanguePrecision" type="text" {...register('autreLanguePrecision')} />
-          {errors.autreLanguePrecision && <p role="alert">{errors.autreLanguePrecision.message}</p>}
+          {errors.autreLanguePrecision && <p role="alert">{t(errors.autreLanguePrecision.message)}</p>}
         </div>
       )}
 
@@ -429,7 +413,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
         <>
           <fieldset>
             <legend>
-              Poste recherché (bureau)&nbsp;<span className="champ-obligatoire">*</span>
+              {t('disponibilites.posteBureau')}&nbsp;<span className="champ-obligatoire">*</span>
             </legend>
             <div className="bloc-disponibilites__options">
               {OPTIONS_POSTES_BUREAU.map((poste) => (
@@ -440,19 +424,19 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
                     value={poste.code}
                     {...register('posteBureau')}
                   />
-                  {poste.libelle}
+                  {t(poste.cle)}
                 </label>
               ))}
             </div>
           </fieldset>
-          {errors.posteBureau && <p role="alert">{errors.posteBureau.message}</p>}
+          {errors.posteBureau && <p role="alert">{t(errors.posteBureau.message)}</p>}
           {autrePosteBureauCoche && (
             <div className="bloc-disponibilites__champ-precision">
               <label htmlFor="autrePosteBureauPrecision">
-                Précisez le poste&nbsp;<span className="champ-obligatoire">*</span>
+                {t('disponibilites.precisezPoste')}&nbsp;<span className="champ-obligatoire">*</span>
               </label>
               <input id="autrePosteBureauPrecision" type="text" {...register('autrePosteBureauPrecision')} />
-              {errors.autrePosteBureauPrecision && <p role="alert">{errors.autrePosteBureauPrecision.message}</p>}
+              {errors.autrePosteBureauPrecision && <p role="alert">{t(errors.autrePosteBureauPrecision.message)}</p>}
             </div>
           )}
         </>
@@ -462,7 +446,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
         <>
           <fieldset>
             <legend>
-              Poste recherché (hôtel)&nbsp;<span className="champ-obligatoire">*</span>
+              {t('disponibilites.posteHotel')}&nbsp;<span className="champ-obligatoire">*</span>
             </legend>
             <div className="bloc-disponibilites__options">
               {OPTIONS_POSTES_HOTEL.map((poste) => (
@@ -473,12 +457,12 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
                     value={poste.code}
                     {...register('posteHotel')}
                   />
-                  {poste.libelle}
+                  {t(poste.cle)}
                 </label>
               ))}
             </div>
           </fieldset>
-          {errors.posteHotel && <p role="alert">{errors.posteHotel.message}</p>}
+          {errors.posteHotel && <p role="alert">{t(errors.posteHotel.message)}</p>}
         </>
       )}
 
@@ -488,7 +472,7 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
           que soit le typePoste (jamais conditionné par lui, contrairement aux blocs postes). */}
       <fieldset>
         <legend>
-          Expérience&nbsp;<span className="champ-obligatoire">*</span>
+          {t('disponibilites.experience')}&nbsp;<span className="champ-obligatoire">*</span>
         </legend>
         <div className="bloc-disponibilites__options">
           {EXPERIENCE.map((option) => (
@@ -505,35 +489,35 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
                   valeurCourante: experienceSelectionnee,
                 })}
               />
-              {option.libelle}
+              {t(option.cle)}
             </label>
           ))}
         </div>
       </fieldset>
-      {errors.experience && <p role="alert">{errors.experience.message}</p>}
+      {errors.experience && <p role="alert">{t(errors.experience.message)}</p>}
 
       {experienceChampsVisibles && (
         <>
           <div className="bloc-disponibilites__champ-precision bloc-disponibilites__champ-precision--large">
             <label htmlFor="experienceLieu">
-              Lieu&nbsp;<span className="champ-obligatoire">*</span>
+              {t('disponibilites.experienceLieu')}&nbsp;<span className="champ-obligatoire">*</span>
             </label>
             <input id="experienceLieu" type="text" {...register('experienceLieu')} />
-            {errors.experienceLieu && <p role="alert">{errors.experienceLieu.message}</p>}
+            {errors.experienceLieu && <p role="alert">{t(errors.experienceLieu.message)}</p>}
           </div>
           <div className="bloc-disponibilites__champ-precision bloc-disponibilites__champ-precision--empile">
             <label htmlFor="experienceMissions">
-              Mission(s) effectuée(s)&nbsp;<span className="champ-obligatoire">*</span>
+              {t('disponibilites.experienceMissions')}&nbsp;<span className="champ-obligatoire">*</span>
             </label>
             <textarea id="experienceMissions" rows={3} {...register('experienceMissions')} />
-            {errors.experienceMissions && <p role="alert">{errors.experienceMissions.message}</p>}
+            {errors.experienceMissions && <p role="alert">{t(errors.experienceMissions.message)}</p>}
           </div>
         </>
       )}
 
       <fieldset>
         <legend>
-          Comment nous avez-vous connu ?&nbsp;<span className="champ-obligatoire">*</span>
+          {t('disponibilites.commentConnu')}&nbsp;<span className="champ-obligatoire">*</span>
         </legend>
         <div className="bloc-disponibilites__options">
           {COMMENT_CONNU.map((option) => (
@@ -550,20 +534,20 @@ export default function BlocDisponibilites({ valeurs, onChange, onValiditeChange
                   valeurCourante: commentConnuSelectionne,
                 })}
               />
-              {option.libelle}
+              {t(option.cle)}
             </label>
           ))}
         </div>
       </fieldset>
-      {errors.commentConnu && <p role="alert">{errors.commentConnu.message}</p>}
+      {errors.commentConnu && <p role="alert">{t(errors.commentConnu.message)}</p>}
 
       {commentConnuPrecisionVisible && (
         <div className="bloc-disponibilites__champ-precision">
           <label htmlFor="commentConnuPrecision">
-            Précisez&nbsp;<span className="champ-obligatoire">*</span>
+            {t('disponibilites.precisez')}&nbsp;<span className="champ-obligatoire">*</span>
           </label>
           <input id="commentConnuPrecision" type="text" {...register('commentConnuPrecision')} />
-          {errors.commentConnuPrecision && <p role="alert">{errors.commentConnuPrecision.message}</p>}
+          {errors.commentConnuPrecision && <p role="alert">{t(errors.commentConnuPrecision.message)}</p>}
         </div>
       )}
     </fieldset>

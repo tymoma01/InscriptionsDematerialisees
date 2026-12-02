@@ -23,48 +23,48 @@ export const blocDisponibilitesSchema = z
   .object({
     // « Êtes-vous étudiant ? » : obligatoire, aucun choix par défaut. Saisi en 'oui'/'non'
     // (boutons radio), transmis au serveur en booléen `estEtudiant` (voir BlocDisponibilites.jsx).
-    reponseEtudiant: z.enum(['oui', 'non'], { required_error: 'La réponse à « Êtes-vous étudiant ? » est obligatoire' }),
+    reponseEtudiant: z.enum(['oui', 'non'], { message: 'erreur.etudiantObligatoire' }),
     disponibiliteImmediate: z.boolean(),
     dateDebut: z.string().trim().optional().default(''),
     dateFin: z.string().trim().optional().default(''),
-    creneaux: z.array(z.enum(CRENEAUX)).min(1, 'Sélectionnez au moins un créneau souhaité'),
-    joursDisponibles: z.array(z.enum(JOURS)).min(1, 'Sélectionnez au moins un jour disponible'),
+    creneaux: z.array(z.enum(CRENEAUX)).min(1, 'erreur.creneauxMin'),
+    joursDisponibles: z.array(z.enum(JOURS)).min(1, 'erreur.joursMin'),
     languesParlees: z.array(z.enum(LANGUES)).default([]),
     autreLanguePrecision: z.string().trim().optional().default(''),
-    typePoste: z.enum(TYPES_POSTE, { required_error: 'Le type de poste recherché est obligatoire' }),
+    typePoste: z.enum(TYPES_POSTE, { message: 'erreur.typePosteObligatoire' }),
     posteBureau: z.array(z.enum(POSTES_BUREAU)).default([]),
     autrePosteBureauPrecision: z.string().trim().optional().default(''),
     posteHotel: z.array(z.enum(POSTES_HOTEL)).default([]),
-    experience: z.enum(EXPERIENCE, { required_error: "L'expérience est obligatoire" }),
+    experience: z.enum(EXPERIENCE, { message: 'erreur.experienceObligatoire' }),
     experienceLieu: z.string().trim().optional().default(''),
     experienceMissions: z.string().trim().optional().default(''),
-    commentConnu: z.enum(COMMENT_CONNU, { required_error: 'Merci de préciser comment vous nous avez connu' }),
+    commentConnu: z.enum(COMMENT_CONNU, { message: 'erreur.commentConnuObligatoire' }),
     commentConnuPrecision: z.string().trim().optional().default(''),
   })
   // Date de début obligatoire uniquement si le candidat n'est pas disponible immédiatement
   // (date de fin facultative)
   .refine((valeurs) => valeurs.disponibiliteImmediate || valeurs.dateDebut !== '', {
-    message: "La date de début est obligatoire si la disponibilité n'est pas immédiate",
+    message: 'erreur.dateDebutObligatoire',
     path: ['dateDebut'],
   })
   // Précision obligatoire uniquement si "Autre" est coché parmi les langues parlées
   .refine((valeurs) => !valeurs.languesParlees.includes('autre') || valeurs.autreLanguePrecision !== '', {
-    message: 'Veuillez préciser la langue',
+    message: 'erreur.languePrecision',
     path: ['autreLanguePrecision'],
   })
   // Au moins un poste bureau requis si le type de poste recherché est "Bureau"
   .refine((valeurs) => valeurs.typePoste !== 'bureau' || valeurs.posteBureau.length > 0, {
-    message: 'Sélectionnez au moins un poste',
+    message: 'erreur.posteMin',
     path: ['posteBureau'],
   })
   // Précision obligatoire uniquement si "Autres" est coché parmi les postes bureau
   .refine((valeurs) => !valeurs.posteBureau.includes('autres') || valeurs.autrePosteBureauPrecision !== '', {
-    message: 'Veuillez préciser le poste',
+    message: 'erreur.postePrecision',
     path: ['autrePosteBureauPrecision'],
   })
   // Au moins un poste hôtel requis si le type de poste recherché est "Hôtel"
   .refine((valeurs) => valeurs.typePoste !== 'hotel' || valeurs.posteHotel.length > 0, {
-    message: 'Sélectionnez au moins un poste',
+    message: 'erreur.posteMin',
     path: ['posteHotel'],
   })
   // Les créneaux cochés doivent appartenir au vocabulaire du type de poste actuellement
@@ -79,7 +79,7 @@ export const blocDisponibilitesSchema = z
       const codesAutorises = valeurs.typePoste === 'bureau' ? CRENEAUX_BUREAU : CRENEAUX_HOTEL;
       return valeurs.creneaux.every((code) => codesAutorises.includes(code));
     },
-    { message: 'Créneaux invalides pour le type de poste sélectionné', path: ['creneaux'] },
+    { message: 'erreur.creneauxInvalides', path: ['creneaux'] },
   )
   // Côté bureau, "9h-18h" ne peut jamais être coché seul : au moins "6h-9h" ou "18h-21h" est
   // obligatoire (couvre aussi le cas rien-coché-du-tout, déjà bloqué par le .min(1) ci-dessus,
@@ -89,7 +89,7 @@ export const blocDisponibilitesSchema = z
     (valeurs) =>
       valeurs.typePoste !== 'bureau' || valeurs.creneaux.includes('6h-9h') || valeurs.creneaux.includes('18h-21h'),
     {
-      message: 'Sélectionnez au moins un créneau 6h-9h ou 18h-21h (9h-18h seul ne suffit pas)',
+      message: 'erreur.creneauxBureau',
       path: ['creneaux'],
     },
   )
@@ -102,7 +102,7 @@ export const blocDisponibilitesSchema = z
       valeurs.typePoste !== 'hotel' ||
       (valeurs.joursDisponibles.includes('samedi') && valeurs.joursDisponibles.includes('dimanche')),
     {
-      message: 'Les postes en hôtellerie nécessitent une disponibilité le week-end (samedi et dimanche)',
+      message: 'erreur.weekEndHotel',
       path: ['joursDisponibles'],
     },
   )
@@ -110,11 +110,11 @@ export const blocDisponibilitesSchema = z
   // ('aucune') — les deux champs de précision affichés par experienceChampsVisibles,
   // BlocDisponibilites.jsx.
   .refine((valeurs) => valeurs.experience === 'aucune' || valeurs.experienceLieu !== '', {
-    message: 'Veuillez préciser le lieu de cette expérience',
+    message: 'erreur.experienceLieu',
     path: ['experienceLieu'],
   })
   .refine((valeurs) => valeurs.experience === 'aucune' || valeurs.experienceMissions !== '', {
-    message: 'Veuillez préciser la ou les mission(s) effectuée(s)',
+    message: 'erreur.experienceMissions',
     path: ['experienceMissions'],
   })
   // Précision obligatoire pour "Internet", "Autre" et "Cooptation" — les 3 options où le champ
@@ -124,7 +124,7 @@ export const blocDisponibilitesSchema = z
       !['internet', 'autre', 'cooptation'].includes(valeurs.commentConnu) ||
       valeurs.commentConnuPrecision !== '',
     {
-      message: 'Veuillez préciser',
+      message: 'erreur.precision',
       path: ['commentConnuPrecision'],
     },
   );

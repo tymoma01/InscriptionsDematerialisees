@@ -1,0 +1,48 @@
+.choix-langue {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espace-grand);
+  padding: var(--espace-grand) 0;
+}
+
+.choix-langue__titre {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  text-align: center;
+}
+
+.choix-langue__sous-titre {
+  color: var(--couleur-texte-secondaire);
+  font-size: 1.1rem;
+  font-weight: 400;
+}
+
+/* Grandes cibles tactiles : la tablette est tenue à la main par le candidat. */
+.choix-langue__grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--espace-moyen);
+  width: 100%;
+  max-width: 52rem;
+}
+
+.choix-langue__bouton {
+  min-height: 4rem;
+  padding: var(--espace-moyen);
+  border: 2px solid var(--couleur-primaire);
+  border-radius: 10px;
+  background: var(--couleur-fond);
+  color: var(--couleur-primaire);
+  font-size: 1.25rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.choix-langue__bouton:hover,
+.choix-langue__bouton:focus-visible {
+  background: var(--couleur-primaire);
+  color: #ffffff;
+}

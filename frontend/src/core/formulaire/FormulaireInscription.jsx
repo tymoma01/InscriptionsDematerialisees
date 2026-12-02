@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import BlocRenderer from './BlocRenderer';
 import { useFormulaireInscription } from './useFormulaireInscription';
 import { creerCandidat } from '../../services/candidatService';
+import { useTraduction } from '../i18n/LangueContext';
 import './FormulaireInscription.css';
 
 // Conteneur générique : orchestre la navigation entre blocs actifs d'une entité.
@@ -27,6 +28,7 @@ export default function FormulaireInscription({ configBlocs, onInscriptionReussi
     suivant,
     precedent,
   } = useFormulaireInscription(configBlocs);
+  const { t } = useTraduction();
 
   const [envoiEnCours, setEnvoiEnCours] = useState(false);
   const [erreurEnvoi, setErreurEnvoi] = useState(null);
@@ -72,8 +74,8 @@ export default function FormulaireInscription({ configBlocs, onInscriptionReussi
       // ignoré, laissant seulement "Données invalides." sans dire quel champ est en cause.
       setErreurEnvoi(
         erreur.response
-          ? (erreur.response.data?.erreur ?? "Le serveur n'a pas pu enregistrer l'inscription. Merci de réessayer.")
-          : 'Connexion au serveur impossible. Vérifiez le réseau et réessayez.',
+          ? (erreur.response.data?.erreur ?? t('formulaire.erreurServeur'))
+          : t('formulaire.erreurConnexion'),
       );
       setErreursChamps(erreur.response?.data?.details?.fieldErrors ?? {});
     } finally {
@@ -84,7 +86,7 @@ export default function FormulaireInscription({ configBlocs, onInscriptionReussi
   return (
     <div className="formulaire-inscription">
       <p className="formulaire-inscription__etapes">
-        Étape {etapeCourante + 1} / {etapes.length}
+        {t('formulaire.etape', { courante: etapeCourante + 1, total: etapes.length })}
       </p>
 
       <div className="formulaire-inscription__etape">
@@ -127,16 +129,16 @@ export default function FormulaireInscription({ configBlocs, onInscriptionReussi
 
       <div className="formulaire-inscription__navigation">
         <button type="button" onClick={precedent} disabled={estPremiereEtape || envoiEnCours}>
-          Précédent
+          {t('formulaire.precedent')}
         </button>
 
         {estDerniereEtape ? (
           <button type="button" onClick={validerInscription} disabled={!formulaireValide || envoiEnCours}>
-            {envoiEnCours ? 'Envoi en cours...' : 'Valider'}
+            {envoiEnCours ? t('formulaire.envoiEnCours') : t('formulaire.valider')}
           </button>
         ) : (
           <button type="button" onClick={suivant} disabled={!etapeCouranteValide}>
-            Suivant
+            {t('formulaire.suivant')}
           </button>
         )}
       </div>
