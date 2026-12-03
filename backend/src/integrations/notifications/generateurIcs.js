@@ -17,9 +17,7 @@ const DUREE_TEST_MINUTES = 30;
 const LIEU_TEST_ACCECIT = '47 avenue Paul Vaillant Couturier, 94250 Gentilly';
 
 // Compose "adresse (metroAcces)" quand l'accès est renseigné, l'adresse seule sinon — réutilisée
-// pour `location` ci-dessous ET pour le SMS (invitationTestService.js/
-// notificationChangementLieuService.js, voir construireMessageSms) : SMS et .ics restent
-// volontairement plus courts que l'email, qui seul inclut aussi `instructions` (voir
+// pour `location` ci-dessous : l'.ics reste volontairement plus court que l'email, qui seul inclut aussi `instructions` (voir
 // formatageEmail.formaterLignesLieuHtml) — arbitrage acté lors du passage aux champs structurés
 // (migration 047, audit du 2026-08-13).
 function composerAdresseCourte({ adresse, metroAcces }) {
@@ -36,7 +34,7 @@ function composerAdresseCourte({ adresse, metroAcces }) {
 // ou 'utc' (Z, instant absolu) comme startOutputType — pas de TZID/VTIMEZONE dans cette version de
 // la lib (voir node_modules/ics/index.d.ts) — 'utc' est donc le seul mode qui garantisse le même
 // instant réel quel que soit le fuseau du client, chacun l'affichant converti dans son propre
-// fuseau (comportement standard des invitations Zoom/Google Meet). Le texte du SMS/email (voir
+// fuseau (comportement standard des invitations Zoom/Google Meet). Le texte de l'email (voir
 // invitationTestService.js, FORMAT_DATE_HEURE) continue lui d'afficher explicitement l'heure de
 // Paris en toutes lettres — ces deux mécanismes sont indépendants et ne doivent pas être confondus.
 function composantsDateUtc(date) {
@@ -64,7 +62,7 @@ function composantsDateUtc(date) {
 // lieuAdresse/lieuMetroAcces : champs structurés du lieu réellement choisi sur le rendez-vous
 // (`rendezvous.lieu_id`, table `lieux`, migrations 044/045/047) — résolus une seule fois par
 // l'appelant (voir invitationTestService.js) et transmis tels quels ici. `instructions` n'est
-// volontairement PAS repris dans `location` (arbitrage : SMS/.ics limités à adresse+metroAcces,
+// volontairement PAS repris dans `location` (arbitrage : .ics limité à adresse+metroAcces,
 // voir composerAdresseCourte ci-dessus — seul l'email HTML inclut aussi les instructions). Repli
 // défensif sur LIEU_TEST_ACCECIT si `lieuAdresse` absent : ce générateur reste utilisable seul
 // (voir generateurIcs.test.js), sans dépendre de ce que fait précisément son unique appelant

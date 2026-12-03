@@ -24,7 +24,7 @@ async function main(codeEntite) {
 
     const resultat = await executerRappels(entite);
     if (resultat.desactive) {
-      console.log(`Rappels non exécutés : sms_actif est désactivé pour « ${codeEntite} ».`);
+      console.log(`Rappels non exécutés pour « ${codeEntite} » : ${resultat.motif}.`);
       return;
     }
     console.log(

@@ -33,12 +33,11 @@ function construireMessageEmailFormationValidee(candidatPrenom) {
 // AVANT ce call, voir transitions.routes.js) ne doit jamais en dépendre. Expéditeur/prestataire :
 // notificationFactory() (Microsoft Graph pour le canal 'email', voir docs/architecture-technique.md
 // §3.3), même prestataire que tous les autres emails du projet — jamais nommé en dur ici (voir
-// notificationFactory.js, "un grep de allmysms/graph dans core/ doit renvoyer zéro résultat").
+// notificationFactory.js, "un grep de graphMailProvider dans core/ doit renvoyer zéro résultat").
 //
 // Gate entite.sms_actif : même convention que tous les autres envois de ce projet
-// (invitationTestService.js et al.) — nom historique du flag (activé à l'origine pour AllMySMS
-// seul), gate bien les DEUX canaux SMS et email malgré son nom, voir son commentaire d'en-tête
-// ailleurs dans le projet.
+// (invitationTestService.js et al.) — interrupteur général des notifications de l'entité malgré
+// son nom.
 async function envoyerEmailFormationValidee(entite, dossierId) {
   if (!entite.sms_actif) {
     return { emailEnvoye: false, desactive: true };

@@ -105,7 +105,7 @@ async function planifierRendezvousAvecTransitions(
     return { rendezvous, ...resultatTransition };
   });
 
-  // Convocation (email + .ics, SMS) envoyée seulement une fois la transaction validée, jamais à
+  // Convocation (email + .ics) envoyée seulement une fois la transaction validée, jamais à
   // l'intérieur (voir invitationTestService.js) — couvre à la fois une planification initiale et
   // une replanification, puisque les deux passent par cette même fonction avec typeRdv === 'test'.
   // Un échec d'envoi ne fait jamais échouer la planification elle-même : le rendez-vous reste
@@ -114,7 +114,7 @@ async function planifierRendezvousAvecTransitions(
   const notification =
     typeRdv === 'test'
       ? await invitationTestService.envoyerInvitationTest(entite, resultat.rendezvous)
-      : { emailEnvoye: false, smsEnvoye: false };
+      : { emailEnvoye: false };
 
   return { ...resultat, notification };
 }

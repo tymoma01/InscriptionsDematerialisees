@@ -312,7 +312,6 @@ test('supprimerLieu avec destination valide migre puis supprime dans une transac
   });
   const notifierMock = t.mock.method(notificationChangementLieuService, 'envoyerNotificationChangementLieu', async () => ({
     emailEnvoye: true,
-    smsEnvoye: true,
   }));
 
   const resultat = await lieuService.supprimerLieu(ENTITE_ACCECIT, 1, { lieuDestinationId: 2 });
@@ -331,7 +330,7 @@ test('supprimerLieu avec destination valide migre puis supprime dans une transac
   assert.equal(resultat.rendezvousMigres, 2);
   assert.equal(resultat.lieuDestination.id, 2);
   assert.deepEqual(resultat.notifications, [
-    { emailEnvoye: true, smsEnvoye: true },
-    { emailEnvoye: true, smsEnvoye: true },
+    { emailEnvoye: true },
+    { emailEnvoye: true },
   ]);
 });

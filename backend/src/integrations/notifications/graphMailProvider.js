@@ -10,9 +10,7 @@ const NotificationProvider = require('./NotificationProvider');
 const graphClient = require('../stockage/graphClient');
 const { traduireErreurGraph } = require('../stockage/erreursGraph');
 
-// Boîte mail ACCECIT dédiée aux notifications candidats, décision actée le 2026-08-05 (remplace
-// AllMySMS pour le canal email — leur seul service proche, Mail2SMS, fait l'inverse : convertir un
-// email en SMS, aucun envoi d'email réel proposé, voir docs/architecture-technique.md §3.3).
+// Boîte mail ACCECIT dédiée aux notifications candidats (voir docs/architecture-technique.md §3.3).
 // En dur pour ACCECIT, comme NOM_BIBLIOTHEQUE dans azureOneDriveConnector.js : si une future entité
 // utilise elle aussi Microsoft Graph pour ses emails avec une autre boîte d'expédition, en faire une
 // valeur de configuration par entité plutôt que d'ajouter un branchement ici (voir Modularité, CLAUDE.md).
@@ -31,9 +29,8 @@ function construirePieceJointeGraph(piece) {
   };
 }
 
-// Implémente NotificationProvider pour le seul canal 'email' — notificationFactory.js ne
-// l'invoque jamais pour 'sms' (resté sur allMySmsProvider.js), la vérification ci-dessous n'est
-// qu'un filet de sécurité si ce module était un jour appelé directement par erreur.
+// Implémente NotificationProvider pour le seul canal existant, 'email' : la vérification ci-dessous
+// refuse tout autre canal plutôt que d'envoyer un email à un destinataire qui n'en serait pas un.
 class GraphMailProvider extends NotificationProvider {
   async envoyer(destinataire, canal, message, options = {}) {
     if (canal !== 'email') {

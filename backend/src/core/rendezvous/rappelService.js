@@ -10,7 +10,9 @@ const notificationFactory = require('../../integrations/notifications/notificati
 // une contrainte issue du terrain à ce jour (point à confirmer avec la coordination).
 const FENETRE_RAPPEL_HEURES = 48;
 
-const CANAUX_AUTORISES = ['sms', 'email'];
+// Seul canal d'envoi : une entité dont `canal_rappel` vaut autre chose (ex. 'sms', canal retiré)
+// n'a aucun rappel envoyé, plutôt que de basculer d'office sur l'email sans décision explicite.
+const CANAL_RAPPEL = 'email';
 
 function construireMessageRappel({ candidat_prenom: prenom, candidat_nom: nom, type_rdv: typeRdv, date_heure: dateHeure }) {
   const date = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(dateHeure));
@@ -23,16 +25,22 @@ function construireMessageRappel({ candidat_prenom: prenom, candidat_nom: nom, t
 // déclenchement choisi en production (cron externe, tâche planifiée, Azure Function Timer — non
 // tranché à ce stade, voir scripts/executerRappels.js). N'invoque jamais le prestataire de
 // notification si `entite.sms_actif` est faux (voir docs/architecture-technique.md §3.3) : une
-// entité sans intégration SMS/email activée n'a simplement aucun rappel envoyé.
+// entité sans notifications activées n'a simplement aucun rappel envoyé.
 async function executerRappels(entite) {
   if (!entite.sms_actif) {
-    return { envoyes: 0, echecs: 0, ignores: 0, desactive: true };
+    return { envoyes: 0, echecs: 0, ignores: 0, desactive: true, motif: 'notifications désactivées (sms_actif)' };
   }
 
-  const canal = entite.canal_rappel;
-  if (!CANAUX_AUTORISES.includes(canal)) {
-    throw new Error(`Canal de rappel "${canal}" invalide pour l'entité « ${entite.code} » (attendu : ${CANAUX_AUTORISES.join(', ')}).`);
+  if (entite.canal_rappel !== CANAL_RAPPEL) {
+    return {
+      envoyes: 0,
+      echecs: 0,
+      ignores: 0,
+      desactive: true,
+      motif: `canal_rappel « ${entite.canal_rappel} » (seul « ${CANAL_RAPPEL} » est envoyé)`,
+    };
   }
+  const canal = CANAL_RAPPEL;
 
   const bd = await db.obtenirKnex();
 
@@ -55,11 +63,11 @@ async function executerRappels(entite) {
     // Déplacée dans dossierRepository.js : cette donnée est propre au dossier, pas
     // au rendez-vous — voir son commentaire pour le détail.
     const coordonnees = await dossierRepository.trouverCoordonneesCandidat(bd, rendezvous.dossier_id);
-    const destinataire = canal === 'email' ? coordonnees?.email : coordonnees?.telephone;
+    const destinataire = coordonnees?.email;
 
     if (!destinataire) {
       console.error(
-        `Rappel ignoré pour le rendez-vous ${rendezvous.id} (dossier ${rendezvous.dossier_id}) : pas de ${canal === 'email' ? 'email' : 'téléphone'} renseigné.`,
+        `Rappel ignoré pour le rendez-vous ${rendezvous.id} (dossier ${rendezvous.dossier_id}) : pas d'email renseigné.`,
       );
       ignores += 1;
       continue;

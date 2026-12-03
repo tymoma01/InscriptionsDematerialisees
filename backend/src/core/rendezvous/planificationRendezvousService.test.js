@@ -36,7 +36,7 @@ test('planifierRendezvousAvecTransitions crée le rendez-vous puis applique les 
   const envoyerInvitationMock = t.mock.method(
     invitationTestService,
     'envoyerInvitationTest',
-    async () => ({ emailEnvoye: true, smsEnvoye: true }),
+    async () => ({ emailEnvoye: true }),
   );
   // Invariant a posteriori (voir planificationRendezvousService.js) : le rendez-vous fraîchement
   // créé reste actif une fois les transitions appliquées — cas nominal, rien à signaler.
@@ -59,7 +59,7 @@ test('planifierRendezvousAvecTransitions crée le rendez-vous puis applique les 
   assert.deepEqual(resultat, {
     rendezvous: { id: 99 },
     statutDestinationId: 11,
-    notification: { emailEnvoye: true, smsEnvoye: true },
+    notification: { emailEnvoye: true },
   });
   // La convocation n'est envoyée qu'après la transaction, avec le rendez-vous réellement créé
   // (pas trx) — voir planificationRendezvousService.js.
@@ -116,7 +116,7 @@ test('planifierRendezvousAvecTransitions accepte une liste de transitions vide (
   mockerTransaction(t);
   t.mock.method(rendezvousService, 'creerRendezvous', async () => ({ id: 101 }));
   const appliquerTransitionMock = t.mock.method(workflowEngine, 'appliquerTransition', async () => ({}));
-  t.mock.method(invitationTestService, 'envoyerInvitationTest', async () => ({ emailEnvoye: false, smsEnvoye: false }));
+  t.mock.method(invitationTestService, 'envoyerInvitationTest', async () => ({ emailEnvoye: false }));
 
   const resultat = await planificationRendezvousService.planifierRendezvousAvecTransitions(ENTITE_ACCECIT, {
     dossierId: 62,
@@ -130,7 +130,7 @@ test('planifierRendezvousAvecTransitions accepte une liste de transitions vide (
 
   assert.deepEqual(resultat, {
     rendezvous: { id: 101 },
-    notification: { emailEnvoye: false, smsEnvoye: false },
+    notification: { emailEnvoye: false },
   });
   assert.equal(appliquerTransitionMock.mock.calls.length, 0);
 });
@@ -139,7 +139,7 @@ test('planifierRendezvousAvecTransitions transmet notePlanification à rendezvou
   mockerTransaction(t);
   const creerRendezvousMock = t.mock.method(rendezvousService, 'creerRendezvous', async () => ({ id: 103 }));
   t.mock.method(workflowEngine, 'appliquerTransition', async () => ({}));
-  t.mock.method(invitationTestService, 'envoyerInvitationTest', async () => ({ emailEnvoye: true, smsEnvoye: false }));
+  t.mock.method(invitationTestService, 'envoyerInvitationTest', async () => ({ emailEnvoye: true }));
 
   await planificationRendezvousService.planifierRendezvousAvecTransitions(ENTITE_ACCECIT, {
     dossierId: 62,
@@ -176,7 +176,7 @@ test("planifierRendezvousAvecTransitions n'envoie aucune convocation pour un ren
     roleCode: 'accueil_coordination',
   });
 
-  assert.deepEqual(resultat.notification, { emailEnvoye: false, smsEnvoye: false });
+  assert.deepEqual(resultat.notification, { emailEnvoye: false });
   assert.equal(envoyerInvitationMock.mock.calls.length, 0);
 });
 
@@ -219,7 +219,7 @@ test('planifierRendezvousAvecTransitions accepte si le rendez-vous reste "confir
   t.mock.method(rendezvousService, 'creerRendezvous', async () => ({ id: 105 }));
   t.mock.method(workflowEngine, 'appliquerTransition', async () => ({ statutDestinationId: 11 }));
   t.mock.method(rendezvousRepository, 'trouverRendezvousParId', async () => ({ id: 105, statut: 'confirme' }));
-  t.mock.method(invitationTestService, 'envoyerInvitationTest', async () => ({ emailEnvoye: true, smsEnvoye: true }));
+  t.mock.method(invitationTestService, 'envoyerInvitationTest', async () => ({ emailEnvoye: true }));
 
   const resultat = await planificationRendezvousService.planifierRendezvousAvecTransitions(ENTITE_ACCECIT, {
     dossierId: 62,

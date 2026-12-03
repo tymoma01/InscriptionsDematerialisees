@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react';
 import { enregistrerRelance, listerMotifsResultatRelance } from '../../services/relanceService';
 import './ModaleRelanceGroupee.css';
 
-// Mêmes canaux/règle sms-email-envoi-réel que HistoriqueRelances.jsx (formulaire individuel) —
+// Mêmes canaux/règle d'envoi réel de l'email que HistoriqueRelances.jsx (formulaire individuel) —
 // dupliqués ici plutôt que partagés (voir CLAUDE.md, conventions du projet) : quelques lignes de
 // données, pas de quoi justifier un module commun.
 const CANAUX = [
   { code: 'telephone', libelle: 'Téléphone' },
-  { code: 'sms', libelle: 'SMS' },
   { code: 'email', libelle: 'Email' },
 ];
 const CODES_RESULTAT_ENVOI_AUTOMATIQUE = ['envoye', 'echec_envoi'];
@@ -17,7 +16,7 @@ const CODES_RESULTAT_ENVOI_AUTOMATIQUE = ['envoye', 'echec_envoi'];
 // appliqué identiquement à chaque dossier sélectionné en une seule validation : enregistre une
 // relance DISTINCTE par dossier (même traçabilité que l'ajout individuel — un appel à
 // POST /api/dossiers/:id/relances par dossier, jamais un endpoint groupé fictif côté back), pas
-// une ligne d'historique unique partagée. Pour sms/email, chaque appel déclenche un envoi RÉEL au
+// une ligne d'historique unique partagée. Pour l'email, chaque appel déclenche un envoi RÉEL au
 // candidat correspondant (voir relanceService.js côté back) : ce formulaire envoie donc N
 // messages réels à la validation, pas une simulation.
 export default function ModaleRelanceGroupee({ dossiers, onFermer, onTermine }) {
@@ -58,7 +57,7 @@ export default function ModaleRelanceGroupee({ dossiers, onFermer, onTermine }) 
 
   const motifsTelephone = motifs.filter((motif) => !CODES_RESULTAT_ENVOI_AUTOMATIQUE.includes(motif.code));
 
-  // Séquentiel (pas Promise.all) : évite une rafale de N envois SMS/email strictement simultanés
+  // Séquentiel (pas Promise.all) : évite une rafale de N envois d'email strictement simultanés
   // vers le prestataire, et permet d'afficher la progression dossier par dossier (voir le rendu).
   const soumettre = async (evenement) => {
     evenement.preventDefault();
@@ -67,7 +66,7 @@ export default function ModaleRelanceGroupee({ dossiers, onFermer, onTermine }) 
 
     for (const dossier of dossiers) {
       // Un dossier déjà relancé avec succès (nouvelle tentative après un échec partiel) n'est
-      // jamais rejoué — une seconde relance identique enverrait un second SMS/email réel au même
+      // jamais rejoué — une seconde relance identique enverrait un second email réel au même
       // candidat.
       if (statutsParDossier[dossier.id] === 'succes') continue;
       setStatutsParDossier((precedent) => ({ ...precedent, [dossier.id]: 'en_cours' }));

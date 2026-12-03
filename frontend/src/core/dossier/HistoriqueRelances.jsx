@@ -9,12 +9,14 @@ import './HistoriqueRelances.css';
 // Modularité, CLAUDE.md), donc listés ici en dur plutôt que chargés depuis l'API.
 const CANAUX = [
   { code: 'telephone', libelle: 'Téléphone' },
-  { code: 'sms', libelle: 'SMS' },
   { code: 'email', libelle: 'Email' },
 ];
 
-// sms/email déclenchent désormais un envoi réel (voir relanceService.js, backend) : le résultat
-// n'est plus un choix libre de l'agent pour ces deux canaux, mais déterminé automatiquement par
+// Les anciennes relances SMS restent dans l'historique, mais ce canal ne peut plus être choisi.
+const LIBELLES_CANAUX_RETIRES = { sms: 'SMS' };
+
+// L'email déclenche un envoi réel (voir relanceService.js, backend) : le résultat
+// n'est pas un choix libre de l'agent pour ce canal, mais déterminé automatiquement par
 // le succès/échec de l'envoi ('envoye'/'echec_envoi') — le picker "Résultat" ci-dessous ne
 // s'affiche donc que pour 'telephone'. Ces deux codes restent exclus du picker même s'ils
 // apparaissent dans `motifs` (nécessaire pour que libelleResultat sache les afficher dans
@@ -71,7 +73,7 @@ export default function HistoriqueRelances({ dossierId }) {
   // 'envoye'/'echec_envoi' même s'ils sont configurés côté entité : ces deux codes ne sont
   // jamais un choix de l'agent (voir CODES_RESULTAT_ENVOI_AUTOMATIQUE). `motifs` (liste complète)
   // reste utilisé tel quel par libelleResultat, pour afficher un libellé correct sur les lignes
-  // d'historique sms/email aussi.
+  // d'historique email aussi.
   const motifsTelephone = motifs.filter((motif) => !CODES_RESULTAT_ENVOI_AUTOMATIQUE.includes(motif.code));
 
   useEffect(() => {
@@ -94,10 +96,10 @@ export default function HistoriqueRelances({ dossierId }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dossierId]);
 
-  const libelleCanal = (code) => CANAUX.find((c) => c.code === code)?.libelle ?? code;
+  const libelleCanal = (code) => CANAUX.find((c) => c.code === code)?.libelle ?? LIBELLES_CANAUX_RETIRES[code] ?? code;
   const libelleResultat = (code) => motifs.find((m) => m.code === code)?.libelle ?? code;
 
-  // Pour sms/email, resultat n'est plus envoyé du tout : le back le détermine lui-même d'après le
+  // Pour l'email, resultat n'est pas envoyé du tout : le back le détermine lui-même d'après le
   // succès/échec réel de l'envoi (voir relanceService.js) — seul le canal 'telephone' garde un
   // résultat choisi par l'agent, donc seul lui bloque encore la soumission tant qu'il est vide.
   const gererEnvoi = async (evenement) => {
@@ -184,7 +186,7 @@ export default function HistoriqueRelances({ dossierId }) {
             </select>
           </label>
 
-          {/* Résultat choisi par l'agent uniquement pour un appel téléphonique — pour sms/email,
+          {/* Résultat choisi par l'agent uniquement pour un appel téléphonique — pour l'email,
               l'envoi est réel et le résultat est déterminé automatiquement par son succès/échec
               (voir relanceService.js), donc rien à choisir ici. */}
           {canal === 'telephone' && (

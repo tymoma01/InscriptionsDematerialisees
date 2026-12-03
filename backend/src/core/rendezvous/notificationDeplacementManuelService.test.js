@@ -4,8 +4,7 @@ const assert = require('node:assert/strict');
 const db = require('../../db/knex');
 const dossierRepository = require('../dossier/dossierRepository');
 const utilisateurRepository = require('../auth/utilisateurRepository');
-// notificationFactory() dispatche par canal vers l'un de ces deux singletons (sms -> AllMySMS,
-// email -> Graph) — même patron que invitationTestService.test.js/
+// notificationFactory() renvoie ce singleton — même patron que invitationTestService.test.js/
 // notificationChangementLieuService.test.js : on mocke `envoyer` directement, jamais
 // notificationFactory elle-même.
 const graphMailProvider = require('../../integrations/notifications/graphMailProvider');

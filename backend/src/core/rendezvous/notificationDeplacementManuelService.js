@@ -73,7 +73,7 @@ function construireMessageEmailFormateur({ formateurPrenom, candidatPrenom, cand
 // invitationTestService.envoyerInvitationTest/envoyerNotificationAnnulationTest) — l'échec de l'un
 // n'empêche jamais la tentative de l'autre. Gate sur entite.sms_actif : même convention que les
 // autres services de notification de ce module — c'est l'interrupteur général notifications de
-// l'entité, pas un réglage spécifique au SMS malgré son nom. `formateurId` optionnel : absent pour
+// l'entité malgré son nom. `formateurId` optionnel : absent pour
 // un appelant qui ne l'aurait pas résolu, auquel cas seul le candidat est notifié (comportement
 // avant ce correctif).
 async function envoyerNotificationDeplacementManuel(entite, { dossierId, formateurId, ancienneDateHeure, nouvelleDateHeure }) {

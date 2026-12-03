@@ -21,7 +21,7 @@ const FORMAT_HEURE = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '
 
 // Système de notifications internes (basique — module Demandes DPAE, 2026-09-28) : cloche avec
 // badge de compteur, dans l'en-tête back-office (voir EnTeteBackOffice.jsx). Purement in-app,
-// aucun envoi SMS/email. Monté une seule fois (comme "Mon profil"), autonome (son propre polling),
+// aucun envoi d'email. Monté une seule fois (comme "Mon profil"), autonome (son propre polling),
 // même patron que BarreNavigation.jsx/BoutonNouvelleInscription.jsx.
 //
 // Réservée aux rôles qui reçoivent des notifications DPAE : Admin, RH, Planning et Inspecteur

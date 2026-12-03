@@ -30,8 +30,8 @@
 // autrement entre-temps, etc.), le script échoue sans rien modifier plutôt que de deviner — même
 // garde-fou que corrigerLieu4HotelDuCadran.js.
 //
-// Impact convocations déjà envoyées : aucun (voir lieuService.modifierLieu — une convocation SMS/
-// email déjà envoyée n'est jamais régénérée après coup, seules les planifications FUTURES verront
+// Impact convocations déjà envoyées : aucun (voir lieuService.modifierLieu — une convocation
+// déjà envoyée n'est jamais régénérée après coup, seules les planifications FUTURES verront
 // le texte corrigé).
 //
 // Usage : node scripts/corrigerTexteLieuxDefautAccecit.js

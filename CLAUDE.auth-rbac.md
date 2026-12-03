@@ -32,7 +32,7 @@ Ne pas coder le parcours ACCECIT en dur. Le workflow (étapes, statuts, transiti
 Principes à respecter :
 - Une entité = une configuration (blocs de formulaire actifs, machine à états des statuts, critères d'évaluation du test, intégrations externes activées)
 - Les statuts et transitions sont définis en configuration (DB ou fichiers de config versionnés), pas en `switch/case` codé en dur
-- Les intégrations externes (SmartOF, SMS/email) sont des modules optionnels, activables par entité
+- Les intégrations externes (SmartOF, email) sont des modules optionnels, activables par entité
 - Le formulaire d'inscription est composé de blocs réutilisables (bloc "infos perso", bloc "coordonnées", etc.) qu'une entité peut activer/désactiver/réordonner
 - Avant d'implémenter une étape spécifique à ACCECIT, se demander : "est-ce générique (va dans le moteur) ou spécifique à cette entité (va dans sa config) ?"
 - La résolution de l'entité côté back se fait par **sous-domaine** (ex: `accecit.xxx.fr`, `adaptel.xxx.fr`), portée par un middleware dédié (`entiteContext`), décision validée avec le développeur senior
@@ -49,7 +49,7 @@ Principes à respecter :
   - Adaptel → OVH
   - Le connecteur de stockage doit être un module interchangeable (interface commune upload/download/suppression), pas un appel direct codé en dur à une API de stockage donnée. On développe et teste d'abord avec ACCECIT (Azure OneDrive), mais l'abstraction doit permettre de brancher OVH pour Adaptel sans toucher au reste du code.
 - **Authentification** : sessions serveur (voir section dédiée)
-- **Notifications SMS/email** : **AllMySMS** (compte déjà existant) — à intégrer via ce prestataire
+- **Notifications** : email uniquement, via Microsoft Graph (pas de SMS)
 - **Linter** : ESLint
 - **Versioning** : Git / GitHub — dépôt privé `tymoma01/InscriptionsDematerialisees`
 - **Éditeur** : VS Code
@@ -168,7 +168,7 @@ CREATE TABLE signatures_charte (
 ## Intégrations externes
 
 - **API SmartOF** : appelée à la validation du test pour créer le profil candidat côté formation. SmartOF reste le SI de référence pour la gestion des formations ; ce projet ne le remplace pas, il s'y articule. Module à isoler proprement (pas de dépendance dure dans le cœur du moteur de workflow, pour rester compatible avec une entité qui n'utiliserait pas SmartOF).
-- **SMS / Email : AllMySMS** — compte déjà existant, à réutiliser plutôt que d'ouvrir un nouveau prestataire. Cas d'usage : convocation, relance, confirmation de créneau, notification formateur, invitation signature de contrat.
+- **Email : Microsoft Graph** (pas de SMS). Cas d'usage : convocation, relance, confirmation de créneau, notification formateur, invitation signature de contrat.
 - **Stockage documents** : module de connecteur par entité (Azure OneDrive pour ACCECIT, OVH pour Adaptel). Interface commune à définir (upload/download/suppression/liste), implémentations séparées par prestataire, sélection du connecteur pilotée par la configuration de l'entité.
 
 ## Contraintes RGPD (structurantes)

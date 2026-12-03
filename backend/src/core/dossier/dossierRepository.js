@@ -177,7 +177,7 @@ function trouverDossierAvecStatutParId(trx, entiteId, dossierId) {
 // `candidats` (voir Modularité, CLAUDE.md : les champs d'un bloc restent dans le JSONB
 // générique). Déplacée ici depuis rendezvousRepository.js : cette donnée est propre
 // au dossier, pas au rendez-vous — utilisée aussi bien par rappelService.js (rappel de créneau)
-// que par relanceService.js/invitationTestService.js (envoi réel email/SMS).
+// que par relanceService.js/invitationTestService.js (envoi réel des emails).
 async function trouverCoordonneesCandidat(bd, dossierId) {
   const ligne = await bd('dossier_donnees_formulaire')
     .where({ dossier_id: dossierId, bloc_code: 'coordonnees' })

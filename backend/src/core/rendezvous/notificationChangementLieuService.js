@@ -11,7 +11,7 @@
 // alors à jour l'événement existant du candidat plutôt que d'en créer un second en doublon.
 
 const notificationFactory = require('../../integrations/notifications/notificationFactory');
-const { genererIcsInvitationTest, composerAdresseCourte } = require('../../integrations/notifications/generateurIcs');
+const { genererIcsInvitationTest } = require('../../integrations/notifications/generateurIcs');
 const { echapperHtml, formaterLignesLieuHtml, construireLienEvaluation } = require('../../integrations/notifications/formatageEmail');
 const { FRONTEND_URL } = require('../../config/env');
 
@@ -26,14 +26,6 @@ const FORMAT_DATE_HEURE = new Intl.DateTimeFormat('fr-FR', {
   timeStyle: 'short',
   timeZone: 'Europe/Paris',
 });
-
-// adresse + metroAcces uniquement (pas `instructions`, voir formaterLignesLieuHtml ci-dessous) —
-// même arbitrage que invitationTestService.construireMessageSms.
-function construireMessageSms({ candidatPrenom, dateHeure, nouveauLieuAdresse, nouveauLieuMetroAcces }) {
-  const date = FORMAT_DATE_HEURE.format(new Date(dateHeure));
-  const nouveauLieu = composerAdresseCourte({ adresse: nouveauLieuAdresse, metroAcces: nouveauLieuMetroAcces });
-  return `Bonjour ${candidatPrenom}, le lieu de votre test ACCECIT prévu le ${date} a changé : nouvelle adresse au ${nouveauLieu}. À bientôt !`;
-}
 
 // Corps HTML (voir graphMailProvider.js, options.html) — même principe que
 // invitationTestService.construireMessageEmail : <p>/<br> explicites (un \n littéral serait
@@ -93,11 +85,10 @@ function construireMessageEmailFormateur({
 // pas la peine de le re-résoudre ici).
 //
 // Gate sur entite.sms_actif : même convention que invitationTestService.js/rappelService.js/
-// relanceService.js — c'est l'interrupteur général notifications de l'entité, pas un réglage
-// spécifique au SMS malgré son nom (voir CLAUDE.md §3.3, config/env.js).
+// relanceService.js — c'est l'interrupteur général des notifications de l'entité, malgré son nom.
 async function envoyerNotificationChangementLieu(entite, rendezvous, nouveauLieu) {
   if (!entite.sms_actif) {
-    return { emailEnvoye: false, smsEnvoye: false, formateurEmailEnvoye: false, desactive: true };
+    return { emailEnvoye: false, formateurEmailEnvoye: false, desactive: true };
   }
 
   const coordonnees = rendezvous.donnees_coordonnees;
@@ -112,11 +103,9 @@ async function envoyerNotificationChangementLieu(entite, rendezvous, nouveauLieu
 
   const notificationProvider = notificationFactory();
   let emailEnvoye = false;
-  let smsEnvoye = false;
 
-  // Email et SMS indépendants l'un de l'autre — un échec (ex. SMS : identifiants AllMySMS pas
-  // encore configurés dans ce projet, voir allMySmsProvider.js) ne bloque ni ne saute l'autre
-  // canal, et surtout jamais la migration/suppression déjà actée en base à ce stade : log
+  // Email candidat et email formateur indépendants l'un de l'autre — un échec ne bloque ni ne saute
+  // l'autre, et surtout jamais la migration/suppression déjà actée en base à ce stade : log
   // seulement, jamais de throw qui remonterait à l'appelant.
   // Généré une seule fois, réutilisé par l'email candidat ET l'email formateur/inspecteur
   // ci-dessous — même correctif que invitationTestService.js : cette variable
@@ -176,20 +165,6 @@ async function envoyerNotificationChangementLieu(entite, rendezvous, nouveauLieu
     console.error(`Notification email de changement de lieu ignorée pour le rendez-vous ${rendezvous.id} : pas d'email renseigné.`);
   }
 
-  if (coordonnees?.telephone) {
-    try {
-      await notificationProvider.envoyer(coordonnees.telephone, 'sms', construireMessageSms(infos));
-      smsEnvoye = true;
-    } catch (erreur) {
-      console.error(
-        `Échec de l'envoi du SMS de changement de lieu pour le rendez-vous ${rendezvous.id} :`,
-        erreur.message,
-      );
-    }
-  } else {
-    console.error(`Notification SMS de changement de lieu ignorée pour le rendez-vous ${rendezvous.id} : pas de téléphone renseigné.`);
-  }
-
   // Notification du formateur/inspecteur assigné (si déjà connu) — même best-effort indépendant
   // que les blocs candidat au-dessus, même pattern que invitationTestService.js. `rendezvous` ici
   // vient de listerRendezvousParLieu (leftJoin utilisateurs), qui ne sélectionne pas formateur_id
@@ -226,7 +201,7 @@ async function envoyerNotificationChangementLieu(entite, rendezvous, nouveauLieu
     }
   }
 
-  return { emailEnvoye, smsEnvoye, formateurEmailEnvoye };
+  return { emailEnvoye, formateurEmailEnvoye };
 }
 
 module.exports = { envoyerNotificationChangementLieu };

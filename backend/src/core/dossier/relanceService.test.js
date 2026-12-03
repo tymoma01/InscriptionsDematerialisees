@@ -5,12 +5,9 @@ const db = require('../../db/knex');
 const dossierRepository = require('./dossierRepository');
 const relanceRepository = require('./relanceRepository');
 const motifRepository = require('../motifs/motifRepository');
-// notificationFactory() dispatche par canal vers l'un de ces deux singletons (sms -> AllMySMS,
-// email -> Graph, voir notificationFactory.js) : on mocke la méthode `envoyer` du singleton
-// concerné directement plutôt que notificationFactory (export de fonction brute), même raison que
-// dans invitationTestService.test.js. Mocker le mauvais des deux pour un canal donné laisserait
-// passer un vrai appel réseau (Key Vault + Microsoft Graph) au lieu d'un appel simulé.
-const allMySmsProvider = require('../../integrations/notifications/allMySmsProvider');
+// notificationFactory() renvoie ce singleton : on mocke sa méthode `envoyer` directement plutôt que
+// notificationFactory (export de fonction brute), même raison que dans invitationTestService.test.js.
+// Sans ce mock, l'appel partirait vers Key Vault + Microsoft Graph.
 const graphMailProvider = require('../../integrations/notifications/graphMailProvider');
 const relanceService = require('./relanceService');
 
@@ -59,7 +56,7 @@ test('enregistrerRelance rejette un canal invalide', async () => {
 test('enregistrerRelance conserve le résultat choisi par l’agent pour le canal téléphone', async (t) => {
   mockerKnex(t);
   const enregistrerMock = t.mock.method(relanceRepository, 'enregistrerRelance', async () => 10);
-  const envoyerMock = t.mock.method(allMySmsProvider, 'envoyer', async () => {});
+  const envoyerMock = t.mock.method(graphMailProvider, 'envoyer', async () => {});
 
   const resultatAction = await relanceService.enregistrerRelance(ENTITE_ACCECIT, {
     dossierId: 42,
@@ -87,16 +84,16 @@ test('enregistrerRelance rejette une relance téléphone sans résultat', async 
   );
 });
 
-test("enregistrerRelance envoie réellement un sms et enregistre resultat='envoye' en cas de succès", async (t) => {
+test("enregistrerRelance envoie réellement un email et enregistre resultat='envoye' en cas de succès", async (t) => {
   mockerKnex(t);
-  t.mock.method(dossierRepository, 'trouverCoordonneesCandidat', async () => ({ telephone: '0601020304', email: null }));
+  t.mock.method(dossierRepository, 'trouverCoordonneesCandidat', async () => ({ telephone: '0601020304', email: 'sophie@exemple.test' }));
   const enregistrerMock = t.mock.method(relanceRepository, 'enregistrerRelance', async () => 11);
-  const envoyerMock = t.mock.method(allMySmsProvider, 'envoyer', async () => {});
+  const envoyerMock = t.mock.method(graphMailProvider, 'envoyer', async () => {});
 
   const resultatAction = await relanceService.enregistrerRelance(ENTITE_ACCECIT, {
     dossierId: 42,
-    canal: 'sms',
-    // Un resultat fourni par erreur par le front pour sms/email est ignoré, jamais respecté tel
+    canal: 'email',
+    // Un resultat fourni par erreur par le front pour l'email est ignoré, jamais respecté tel
     // quel — voir relanceService.js.
     resultat: 'sans_reponse',
     utilisateurId: 1,
@@ -104,8 +101,17 @@ test("enregistrerRelance envoie réellement un sms et enregistre resultat='envoy
 
   assert.deepEqual(resultatAction, { relanceId: 11, resultat: 'envoye' });
   assert.equal(envoyerMock.mock.calls.length, 1);
-  assert.deepEqual(envoyerMock.mock.calls[0].arguments.slice(0, 2), ['0601020304', 'sms']);
+  assert.deepEqual(envoyerMock.mock.calls[0].arguments.slice(0, 2), ['sophie@exemple.test', 'email']);
   assert.equal(enregistrerMock.mock.calls[0].arguments[1].resultat, 'envoye');
+});
+
+test("enregistrerRelance refuse le canal 'sms', qui n'existe plus", async (t) => {
+  mockerKnex(t);
+
+  await assert.rejects(
+    () => relanceService.enregistrerRelance(ENTITE_ACCECIT, { dossierId: 42, canal: 'sms', utilisateurId: 1 }),
+    /Canal "sms" invalide/,
+  );
 });
 
 test("enregistrerRelance enregistre resultat='echec_envoi' si le prestataire échoue, sans faire échouer la requête", async (t) => {
@@ -126,7 +132,7 @@ test("enregistrerRelance enregistre resultat='echec_envoi' si le prestataire éc
   assert.equal(enregistrerMock.mock.calls[0].arguments[1].resultat, 'echec_envoi');
 });
 
-test("enregistrerRelance rejette un envoi email/sms si l'entité n'a pas activé les notifications", async (t) => {
+test("enregistrerRelance rejette un envoi email si l'entité n'a pas activé les notifications", async (t) => {
   mockerKnex(t);
 
   await assert.rejects(

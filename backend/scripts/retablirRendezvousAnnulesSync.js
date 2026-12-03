@@ -23,7 +23,7 @@ const RENDEZVOUS_CIBLES = [
 //   il doit exister, ne pas être annulé, et être au même horaire que le rendez-vous. Sinon, ce
 //   rendez-vous n'est pas touché et le cas est signalé.
 // - Écriture dans UNE transaction (tout ou rien), état relu sous verrou au moment d'écrire.
-// - Aucun courriel, aucun SMS (aucun module de notification n'est chargé ici), et aucun événement
+// - Aucun courriel (aucun module de notification n'est chargé ici), et aucun événement
 //   Outlook créé, modifié ou supprimé (seulement lu).
 //
 // Pour chaque rendez-vous rétabli : rendez-vous 'prevu' et motif retiré ; dossier « Test planifié »
@@ -242,7 +242,7 @@ async function executerRetablissement({ acces, lireEvenement, appliquer, cibles,
   const resolutionEnEchec = [...parEntite.values()].some((e) => !e.utilisateurSystemeId || !e.statutTestPlanifieId);
 
   if (!appliquer) {
-    sortie.log(`\nSimulation terminée : ${eligibles.length}/${cibles.length} rendez-vous seraient rétablis. Aucun courriel ni SMS ne serait envoyé.`);
+    sortie.log(`\nSimulation terminée : ${eligibles.length}/${cibles.length} rendez-vous seraient rétablis. Aucun courriel ne serait envoyé.`);
     return { refuse: false, eligibles, appliques: 0 };
   }
   if (eligibles.length === 0) {
@@ -270,7 +270,7 @@ async function executerRetablissement({ acces, lireEvenement, appliquer, cibles,
       appliques += 1;
     }
   });
-  sortie.log(`\n${appliques}/${cibles.length} rendez-vous rétabli(s) ✔ — aucun courriel ni SMS envoyé, aucun événement Outlook modifié.`);
+  sortie.log(`\n${appliques}/${cibles.length} rendez-vous rétabli(s) ✔ — aucun courriel envoyé, aucun événement Outlook modifié.`);
   return { refuse: false, eligibles, appliques };
 }
 
