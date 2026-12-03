@@ -5,6 +5,7 @@ const StorageConnector = require('./StorageConnector');
 // (une déstructuration figerait la référence à l'implémentation réelle dès le require).
 const graphClient = require('./graphClient');
 const { traduireErreurGraph } = require('./erreursGraph');
+const { nomAvecRangHomonyme } = require('../../core/dossier/homonymes');
 const { uploaderFichier } = require('./graphUploadFichier');
 
 // Bibliothèque de documents cible pour ACCECIT, sur le site SharePoint racine du tenant (vérifié :
@@ -72,7 +73,11 @@ function normaliserSegmentDossierCandidat(nom, prenom) {
 // période et par candidat plutôt que par simple id de dossier technique.
 function cheminDossierCandidat(dossierInfo) {
   const { annee, mois } = anneeMoisParis(dossierInfo.dateCreation);
-  const segmentCandidat = normaliserSegmentDossierCandidat(dossierInfo.nomCandidat, dossierInfo.prenomCandidat);
+  // Un « - » par rang d'homonymie (core/dossier/homonymes.js) : deux homonymes du même mois ont chacun leur dossier.
+  const segmentCandidat = normaliserSegmentDossierCandidat(
+    nomAvecRangHomonyme(dossierInfo.nomCandidat, dossierInfo.rangHomonyme),
+    dossierInfo.prenomCandidat,
+  );
   return `${annee}/${mois}/${segmentCandidat}`;
 }
 
@@ -227,6 +232,28 @@ class AzureOneDriveConnector extends StorageConnector {
     ]);
 
     return [...itemsAncienChemin, ...itemsNouveauChemin];
+  }
+
+  // Mêmes deux emplacements que lister(), plus, pour un homonyme, le dossier sans tiret : avant la migration 108,
+  // ses pièces y étaient rangées avec celles de l'homonyme. Un dossier non vide est laissé ; absent (404) = déjà supprimé.
+  async supprimerDossierSiVide(dossierInfo) {
+    const client = await graphClient.obtenirClientGraph();
+    const driveId = await obtenirDriveId(client);
+    const chemins = new Set([
+      String(dossierInfo.id),
+      cheminDossierCandidat(dossierInfo),
+      cheminDossierCandidat({ ...dossierInfo, rangHomonyme: 0 }),
+    ]);
+    for (const chemin of chemins) {
+      const items = await listerItemsChemin(client, driveId, chemin, dossierInfo.id);
+      if (items.length > 0) continue;
+      try {
+        await client.api(`/drives/${driveId}/root:/${encoderChemin(chemin)}`).delete();
+      } catch (erreur) {
+        if (erreur.statusCode === 404 || erreur.code === 'itemNotFound') continue;
+        throw traduireErreurGraph(erreur, `suppression du dossier "${chemin}"`);
+      }
+    }
   }
 }
 

@@ -1,5 +1,6 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useTraduction } from '../../i18n/LangueContext';
 import { useEffect, useState } from 'react';
 import { blocCoordonneesSchema } from './BlocCoordonnees.schema';
 import { propsChampNumeriqueMasque } from '../masqueNumerique';
@@ -13,6 +14,7 @@ const LONGUEUR_TELEPHONE = 10;
 // Bloc générique "coordonnées" : même contrat que BlocInfosPerso (valeurs, onChange,
 // onValiditeChange) — rendu par BlocRenderer via blocRegistry, aucune connaissance du parcours global.
 export default function BlocCoordonnees({ valeurs, onChange, onValiditeChange }) {
+  const { t } = useTraduction();
   const {
     register,
     formState: { errors, isValid },
@@ -63,7 +65,7 @@ export default function BlocCoordonnees({ valeurs, onChange, onValiditeChange })
     if (!email || errors.email) return;
     try {
       const disponible = await verifierDisponibilite('email', email);
-      setErreurDisponibiliteEmail(disponible ? null : 'Cet email est déjà utilisé.');
+      setErreurDisponibiliteEmail(disponible ? null : 'erreur.emailDejaUtilise');
     } catch {
       // Panne réseau ponctuelle : ne pas bloquer la saisie, la vérification finale à la
       // soumission reste le filet de sécurité (voir dossierService.inscrireCandidat, 409).
@@ -91,60 +93,60 @@ export default function BlocCoordonnees({ valeurs, onChange, onValiditeChange })
 
   return (
     <fieldset className="bloc-formulaire bloc-coordonnees">
-      <legend>Coordonnées</legend>
+      <legend>{t('coordonnees.titre')}</legend>
 
       <div className="bloc-coordonnees__champ">
         <label htmlFor="adresse">
-          Numéro et nom de rue&nbsp;<span className="champ-obligatoire">*</span>
+          {t('coordonnees.adresse')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <input id="adresse" type="text" autoComplete="address-line1" {...register('adresse')} />
-        {errors.adresse && <p role="alert">{errors.adresse.message}</p>}
+        {errors.adresse && <p role="alert">{t(errors.adresse.message)}</p>}
       </div>
 
       <div className="bloc-coordonnees__champ">
         <label htmlFor="codePostal">
-          Code postal&nbsp;<span className="champ-obligatoire">*</span>
+          {t('coordonnees.codePostal')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <input id="codePostal" type="text" inputMode="numeric" autoComplete="postal-code" {...register('codePostal')} />
-        {errors.codePostal && <p role="alert">{errors.codePostal.message}</p>}
+        {errors.codePostal && <p role="alert">{t(errors.codePostal.message)}</p>}
       </div>
 
       <div className="bloc-coordonnees__champ">
         <label htmlFor="ville">
-          Ville&nbsp;<span className="champ-obligatoire">*</span>
+          {t('coordonnees.ville')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <input id="ville" type="text" autoComplete="address-level2" {...register('ville')} />
-        {errors.ville && <p role="alert">{errors.ville.message}</p>}
+        {errors.ville && <p role="alert">{t(errors.ville.message)}</p>}
       </div>
 
       <div className="bloc-coordonnees__champ">
         <label htmlFor="telephone">
-          Téléphone&nbsp;<span className="champ-obligatoire">*</span>
+          {t('coordonnees.telephone')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <input id="telephone" name="telephone" type="tel" autoComplete="tel" {...propsTelephone} />
-        {errors.telephone && <p role="alert">{errors.telephone.message}</p>}
+        {errors.telephone && <p role="alert">{t(errors.telephone.message)}</p>}
       </div>
 
       <div className="bloc-coordonnees__champ">
         <label htmlFor="email">
-          Email&nbsp;<span className="champ-obligatoire">*</span>
+          {t('coordonnees.email')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <input id="email" type="email" autoComplete="email" {...champEmail} onBlur={gererBlurEmail} />
-        {errors.email && <p role="alert">{errors.email.message}</p>}
-        {!errors.email && erreurDisponibiliteEmail && <p role="alert">{erreurDisponibiliteEmail}</p>}
+        {errors.email && <p role="alert">{t(errors.email.message)}</p>}
+        {!errors.email && erreurDisponibiliteEmail && <p role="alert">{t(erreurDisponibiliteEmail)}</p>}
       </div>
 
       <div className="bloc-coordonnees__champ">
         <label htmlFor="contactUrgenceNom">
-          Nom du contact d'urgence&nbsp;<span className="champ-obligatoire">*</span>
+          {t('coordonnees.contactUrgenceNom')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <input id="contactUrgenceNom" type="text" {...register('contactUrgenceNom')} />
-        {errors.contactUrgenceNom && <p role="alert">{errors.contactUrgenceNom.message}</p>}
+        {errors.contactUrgenceNom && <p role="alert">{t(errors.contactUrgenceNom.message)}</p>}
       </div>
 
       <div className="bloc-coordonnees__champ">
         <label htmlFor="contactUrgenceTelephone">
-          Téléphone du contact d'urgence&nbsp;<span className="champ-obligatoire">*</span>
+          {t('coordonnees.contactUrgenceTelephone')}&nbsp;<span className="champ-obligatoire">*</span>
         </label>
         <input
           id="contactUrgenceTelephone"
@@ -152,7 +154,7 @@ export default function BlocCoordonnees({ valeurs, onChange, onValiditeChange })
           type="tel"
           {...propsContactUrgenceTelephone}
         />
-        {errors.contactUrgenceTelephone && <p role="alert">{errors.contactUrgenceTelephone.message}</p>}
+        {errors.contactUrgenceTelephone && <p role="alert">{t(errors.contactUrgenceTelephone.message)}</p>}
       </div>
     </fieldset>
   );

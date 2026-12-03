@@ -22,34 +22,34 @@ const LETTRES_REGEX = /^[A-Za-zÀ-ÖØ-öø-ÿ' -]+$/;
 const NATIONALITE_REGEX = /^[A-Za-zÀ-ÖØ-öø-ÿ' ()-]+$/;
 
 export const blocInfosPersoSchema = z.object({
-  civilite: z.enum(['monsieur', 'madame'], { required_error: 'La civilité est obligatoire' }),
-  nom: z.string().trim().min(1, 'Le nom est obligatoire'),
+  civilite: z.enum(['monsieur', 'madame'], { message: 'erreur.civiliteObligatoire' }),
+  nom: z.string().trim().min(1, 'erreur.nomObligatoire'),
   // Facultatif : vide accepté, mais lettres uniquement si renseigné
   nomNaissance: z
     .string()
     .trim()
     .refine((valeur) => valeur === '' || LETTRES_REGEX.test(valeur), {
-      message: 'Le nom de naissance ne doit contenir que des lettres',
+      message: 'erreur.nomNaissanceLettres',
     }),
-  lieuNaissance: z.string().trim().min(1, 'Le lieu de naissance est obligatoire'),
+  lieuNaissance: z.string().trim().min(1, 'erreur.lieuNaissanceObligatoire'),
   // Doit correspondre à une option de la liste déroulante (voir nationalites.js), plus de texte
   // libre — .refine() supplémentaire (voir NATIONALITE_REGEX ci-dessus) : filet de sécurité
   // avant soumission, jamais pris en défaut par la liste actuelle, mais évite qu'une future
   // valeur mal formée n'atteigne le bouton "Valider" sans erreur visible.
   nationalite: z
-    .enum(NATIONALITES, { errorMap: () => ({ message: 'La nationalité est obligatoire' }) })
+    .enum(NATIONALITES, { message: 'erreur.nationaliteObligatoire' })
     .refine((valeur) => NATIONALITE_REGEX.test(valeur), {
       message: 'La nationalité contient un caractère non autorisé.',
     }),
-  prenom: z.string().trim().min(1, 'Le prénom est obligatoire'),
-  dateNaissance: z.string().min(1, 'La date de naissance est obligatoire'),
+  prenom: z.string().trim().min(1, 'erreur.prenomObligatoire'),
+  dateNaissance: z.string().min(1, 'erreur.dateNaissanceObligatoire'),
   // Facultatif : vide accepté, mais format NIR (15 chiffres)
   // respecté si renseigné — revalidé côté serveur (voir dossierService.js).
   nir: z
     .string()
     .trim()
     .refine((valeur) => valeur === '' || NIR_REGEX.test(valeur), {
-      message: 'Le n° de sécurité sociale doit contenir 15 chiffres',
+      message: 'erreur.nirFormat',
     }),
-  situationFamiliale: z.string().min(1, 'La situation familiale est obligatoire'),
+  situationFamiliale: z.string().min(1, 'erreur.situationFamilialeObligatoire'),
 });

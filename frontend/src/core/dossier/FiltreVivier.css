@@ -1,4 +1,4 @@
-/* Filtre « Consentement RGPD » (FiltreConsentementRgpd.jsx) : un titre et deux pastilles sur toute la largeur du
+/* Filtre « Vivier » (FiltreVivier.jsx) : un titre et deux pastilles sur toute la largeur du
    bloc de gauche. Forme, hauteur et remplissage « actif » : ceux de .filtres-statut button (FiltresStatut.css). */
 .filtre-consentement-rgpd {
   display: flex;

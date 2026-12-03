@@ -1,13 +1,18 @@
-// Export Excel des consentements RGPD de « Dossiers candidats » (Admin et RH). Le fichier ne contient ni NIR ni
-// image de signature : seules les colonnes ci-dessous y figurent, la requête (dossierRepository.
-// listerConsentementsRgpdParIds) ne lit d'ailleurs que le choix, sa date et la présence de l'image.
+// Export Excel du vivier de « Dossiers candidats » (Admin et RH) : dernier choix de chaque candidat sur la case
+// « conservation du profil pendant six mois », avec son horodatage et la version de la notice affichée. Le fichier
+// ne contient ni NIR ni image : la requête (dossierRepository.listerVivierParIds) ne lit que ces colonnes.
 
 const ExcelJS = require('exceljs');
-const dossierRepository = require('./dossierRepository');
+const dossierRepository = require('../dossier/dossierRepository');
 
-const AUTORISE = 'Autorise';
-const N_AUTORISE_PAS = "N'autorise pas";
-const NON_RENSEIGNE = 'Non renseigné';
+const OUI = 'Oui';
+const NON = 'Non';
+
+const LIBELLES_SOURCE = Object.freeze({
+  formulaire_inscription: "Formulaire d'inscription",
+  back_office: 'Back-office',
+  retrait_candidat: 'Retrait du candidat',
+});
 
 const COLONNES = Object.freeze([
   { cle: 'numero', entete: 'N° dossier', format: '0' },
@@ -16,9 +21,10 @@ const COLONNES = Object.freeze([
   { cle: 'dateInscription', entete: "Date d'inscription", format: 'dd/mm/yyyy' },
   { cle: 'entite', entete: 'Entité' },
   { cle: 'statut', entete: 'Statut du dossier' },
-  { cle: 'consentement', entete: 'Consentement RGPD' },
-  { cle: 'signature', entete: 'Signature présente' },
-  { cle: 'dateChoix', entete: 'Date du choix ou de la signature', format: 'dd/mm/yyyy hh:mm' },
+  { cle: 'vivier', entete: 'Vivier' },
+  { cle: 'dateChoix', entete: 'Date du choix', format: 'dd/mm/yyyy hh:mm' },
+  { cle: 'versionNotice', entete: 'Version de la notice' },
+  { cle: 'origine', entete: 'Origine du choix' },
 ]);
 
 // Excel n'a pas de fuseau : une date est écrite avec ses composantes « heure de Paris » en UTC pour s'afficher telle
@@ -44,12 +50,9 @@ function libelleEntite(postesHotel, postesBureau) {
   return 'Non renseignée';
 }
 
-// Une ligne par dossier. Choix « autorise » : date de la signature ; « refuse » : date de création du dossier (le
-// choix est enregistré avec lui, aucune signature n'est demandée) ; aucun choix : « Non renseigné », sans date.
+// Une ligne par dossier. Sans aucun choix enregistré (dossier antérieur à la notice), le candidat est hors vivier :
+// « Non », sans date, version ni origine.
 function construireLigne(enregistrement) {
-  const choix = enregistrement.consentement_rgpd;
-  const consentement = choix === 'autorise' ? AUTORISE : choix === 'refuse' ? N_AUTORISE_PAS : NON_RENSEIGNE;
-  const dateChoix = choix === 'autorise' ? (enregistrement.date_signature ?? enregistrement.date_creation) : choix === 'refuse' ? enregistrement.date_creation : null;
   return {
     numero: enregistrement.id,
     nom: enregistrement.candidat_nom,
@@ -57,9 +60,10 @@ function construireLigne(enregistrement) {
     dateInscription: enHeureParis(enregistrement.date_creation),
     entite: libelleEntite(enregistrement.postes_hotel, enregistrement.postes_bureau),
     statut: enregistrement.statut_libelle,
-    consentement,
-    signature: enregistrement.signature_presente === true ? 'oui' : 'non',
-    dateChoix: enHeureParis(dateChoix),
+    vivier: enregistrement.vivier_accepte === true ? OUI : NON,
+    dateChoix: enHeureParis(enregistrement.vivier_horodatage),
+    versionNotice: enregistrement.vivier_version_notice ?? '',
+    origine: LIBELLES_SOURCE[enregistrement.vivier_source] ?? '',
   };
 }
 
@@ -81,7 +85,7 @@ function largeurColonne(colonne, lignes) {
 
 async function genererClasseur(lignes) {
   const classeur = new ExcelJS.Workbook();
-  const feuille = classeur.addWorksheet('Consentements RGPD', { views: [{ state: 'frozen', ySplit: 1 }] });
+  const feuille = classeur.addWorksheet('Vivier', { views: [{ state: 'frozen', ySplit: 1 }] });
   feuille.columns = COLONNES.map((colonne) => ({ header: colonne.entete, key: colonne.cle, width: largeurColonne(colonne, lignes), style: colonne.format ? { numFmt: colonne.format } : {} }));
   feuille.addRows(lignes);
   feuille.getRow(1).font = { bold: true };
@@ -94,7 +98,7 @@ class ErreurDossiersIntrouvables extends Error {}
 // Dossiers de l'entité uniquement : un identifiant inconnu ou d'une autre entité refuse tout l'export (le fichier
 // contient exactement les dossiers demandés, jamais moins).
 async function exporter(bd, entite, dossierIds) {
-  const enregistrements = await dossierRepository.listerConsentementsRgpdParIds(bd, entite.id, dossierIds);
+  const enregistrements = await dossierRepository.listerVivierParIds(bd, entite.id, dossierIds);
   if (enregistrements.length !== new Set(dossierIds).size) {
     const trouves = new Set(enregistrements.map(({ id }) => id));
     const manquants = dossierIds.filter((id) => !trouves.has(id));
@@ -105,7 +109,7 @@ async function exporter(bd, entite, dossierIds) {
 }
 
 function nomFichier(dateJourParis) {
-  return `Consentements_RGPD_${dateJourParis}.xlsx`;
+  return `Vivier_${dateJourParis}.xlsx`;
 }
 
-module.exports = { COLONNES, AUTORISE, N_AUTORISE_PAS, NON_RENSEIGNE, enHeureParis, libelleEntite, construireLigne, construireLignes, genererClasseur, exporter, nomFichier, ErreurDossiersIntrouvables };
+module.exports = { COLONNES, OUI, NON, enHeureParis, libelleEntite, construireLigne, construireLignes, genererClasseur, exporter, nomFichier, ErreurDossiersIntrouvables };

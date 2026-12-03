@@ -41,6 +41,15 @@ class StorageConnector {
   }
 
   /**
+   * Supprime le dossier de rangement des pièces d'un dossier candidat s'il ne contient plus rien (purge RGPD).
+   * Un dossier encore non vide est laissé en place : il peut contenir les pièces d'un autre candidat.
+   * @param {{ id: number|string, dateCreation: Date, nomCandidat: string, prenomCandidat: string, rangHomonyme?: number }} dossierInfo
+   */
+  async supprimerDossierSiVide(dossierInfo) {
+    throw new Error('StorageConnector.supprimerDossierSiVide doit être implémenté par la classe dérivée');
+  }
+
+  /**
    * URL de téléchargement temporaire et pré-authentifiée vers le fichier (jamais un lien public
    * permanent) — à préférer à `download()` quand le fichier peut être servi directement au
    * navigateur du candidat/recruteur sans transiter par le serveur applicatif.

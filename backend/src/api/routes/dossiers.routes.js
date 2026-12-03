@@ -5,7 +5,8 @@ const { z } = require('zod');
 // utilisée ici pour l'export ZIP groupé (GET /pieces/export-zip-groupe ci-dessous).
 const { ZipArchive } = require('archiver');
 const dossierService = require('../../core/dossier/dossierService');
-const exportConsentementsRgpd = require('../../core/dossier/exportConsentementsRgpd');
+const exportVivier = require('../../core/vivier/exportVivier');
+const vivierService = require('../../core/vivier/vivierService');
 const disponibiliteEmbaucheService = require('../../core/dossier/disponibiliteEmbaucheService');
 const relanceService = require('../../core/dossier/relanceService');
 const rendezvousService = require('../../core/rendezvous/rendezvousService');
@@ -99,8 +100,8 @@ router.get('/', requirePermission('listeDossiers'), async (req, res, next) => {
       // null pour tous les rôles sauf ceux à périmètre restreint (Inspecteur Hôtellerie) ; `?vue=` n'est
       // pris en compte que pour l'Admin (onglet « Vue Inspecteur Hôtellerie »).
       perimetre: perimetreDossiersPourRequete(rolesDe(req.utilisateur), req.query.vue),
-      // Choix de consentement RGPD : Admin et RH seulement, rien de plus lu ni calculé pour les autres rôles.
-      avecConsentementRgpd: aPermission(rolesDe(req.utilisateur), 'consentementsRgpd'),
+      // Accord vivier : Admin et RH seulement, rien de plus lu ni calculé pour les autres rôles.
+      avecVivier: aPermission(rolesDe(req.utilisateur), 'vivierDossiers'),
     });
     res.json(dossiers);
   } catch (erreur) {
@@ -203,26 +204,26 @@ function nettoyerSegmentChemin(valeur) {
   return valeur.replace(/[\\/]/g, '-');
 }
 
-const exportConsentementsRgpdBodySchema = z.object({
+const exportVivierBodySchema = z.object({
   dossierIds: z.array(z.number().int().positive()).min(1, 'Aucun dossier à exporter.').max(10000),
   // Filtres affichés au moment de l'export, tels que la page les décrit : conservés dans le journal d'audit.
   filtres: z.record(z.string().max(100), z.string().max(500)).default({}),
 });
 
-// POST /api/dossiers/export-consentements-rgpd { dossierIds, filtres } — fichier Excel (.xlsx) des consentements
-// RGPD des dossiers EXACTEMENT tels qu'affichés à l'écran (la page envoie leurs identifiants : même liste, mêmes
+// POST /api/dossiers/export-vivier { dossierIds, filtres } — fichier Excel (.xlsx) du vivier (dernier choix de
+// chaque candidat, horodatage, version de la notice) pour les dossiers EXACTEMENT tels qu'affichés à l'écran (la page envoie leurs identifiants : même liste, mêmes
 // filtres). Admin et RH seulement (contrôle serveur, rôles supplémentaires compris). POST et non GET : la liste peut
-// être longue. Aucun NIR ni image de signature dans le fichier ; chaque export est tracé dans journal_audit.
-router.post('/export-consentements-rgpd', requirePermission('consentementsRgpd'), async (req, res, next) => {
+// être longue. Aucun NIR ni image dans le fichier ; chaque export est tracé dans journal_audit.
+router.post('/export-vivier', requirePermission('vivierDossiers'), async (req, res, next) => {
   try {
-    const { dossierIds, filtres } = exportConsentementsRgpdBodySchema.parse(req.body);
+    const { dossierIds, filtres } = exportVivierBodySchema.parse(req.body);
     const bd = await obtenirKnex();
-    const { lignes, contenu } = await exportConsentementsRgpd.exporter(bd, req.entite, [...new Set(dossierIds)]);
-    const nom = exportConsentementsRgpd.nomFichier(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date()));
+    const { lignes, contenu } = await exportVivier.exporter(bd, req.entite, [...new Set(dossierIds)]);
+    const nom = exportVivier.nomFichier(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date()));
     await journalAudit.enregistrerAction(bd, {
       utilisateurId: req.utilisateur.id,
       entiteId: req.entite.id,
-      action: 'consentements_rgpd_export',
+      action: 'vivier_export',
       tableCible: 'dossiers',
       cibleId: 0,
       donnees: { nombreDossiers: lignes.length, filtres, dossierIds: lignes.map(({ numero }) => numero), fichier: nom },
@@ -235,7 +236,7 @@ router.post('/export-consentements-rgpd', requirePermission('consentementsRgpd')
     if (erreur instanceof z.ZodError) {
       return res.status(400).json({ erreur: erreur.issues[0]?.message ?? 'Paramètres invalides.', details: erreur.flatten() });
     }
-    if (erreur instanceof exportConsentementsRgpd.ErreurDossiersIntrouvables) {
+    if (erreur instanceof exportVivier.ErreurDossiersIntrouvables) {
       return res.status(404).json({ erreur: erreur.message });
     }
     next(erreur);
@@ -528,6 +529,26 @@ router.get('/:dossierId/inscription', requirePermission('lectureInscription'), a
     }
     res.json(inscription);
   } catch (erreur) {
+    next(erreur);
+  }
+});
+
+// POST /api/dossiers/:dossierId/vivier/retrait — le candidat retire son accord pour le vivier (demande reçue par
+// l'accueil) : nouvelle ligne « accepte = false », l'accord initial reste dans l'historique. Tracé dans journal_audit.
+router.post('/:dossierId/vivier/retrait', requirePermission('vivierRetrait'), async (req, res, next) => {
+  try {
+    const vivier = await vivierService.retirerAccord(req.entite, req.params.dossierId, {
+      utilisateurId: req.utilisateur.id,
+      adresseIp: req.ip,
+    });
+    res.json({ vivier });
+  } catch (erreur) {
+    if (erreur instanceof vivierService.ErreurDossierIntrouvable) {
+      return res.status(404).json({ erreur: erreur.message });
+    }
+    if (erreur instanceof vivierService.ErreurPasDansLeVivier) {
+      return res.status(409).json({ erreur: erreur.message });
+    }
     next(erreur);
   }
 });

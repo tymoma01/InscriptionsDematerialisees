@@ -20,7 +20,7 @@ export const blocCharteSchema = z.object({
     .string()
     .trim()
     .refine((valeur) => normaliserMentionCharte(valeur) === MENTION_ATTENDUE, {
-      message: 'Merci de recopier exactement la mention « Lu et Approuvé »',
+      message: 'erreur.mentionCharte',
     }),
-  charteSignatureImage: z.string().min(1, 'La signature électronique est obligatoire'),
+  charteSignatureImage: z.string().min(1, 'erreur.signatureObligatoire'),
 });

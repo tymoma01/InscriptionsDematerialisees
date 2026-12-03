@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import SignaturePad from 'signature_pad';
+import { useTraduction } from '../i18n/LangueContext';
 import './SignatureElectronique.css';
 
 // Composant réutilisable de capture de signature électronique : tracé au doigt/souris sur
@@ -9,6 +10,7 @@ import './SignatureElectronique.css';
 export default function SignatureElectronique({ valeur, onChange, disabled = false }) {
   const canvasRef = useRef(null);
   const padRef = useRef(null);
+  const { t } = useTraduction();
 
   useEffect(() => {
     const pad = new SignaturePad(canvasRef.current);
@@ -43,7 +45,7 @@ export default function SignatureElectronique({ valeur, onChange, disabled = fal
     <div className={disabled ? 'signature-electronique signature-electronique--desactivee' : 'signature-electronique'}>
       <canvas ref={canvasRef} className="signature-electronique__canvas" width={400} height={150} />
       <button type="button" onClick={effacer} disabled={disabled || !valeur}>
-        Effacer la signature
+        {t('signature.effacer')}
       </button>
     </div>
   );

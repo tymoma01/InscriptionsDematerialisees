@@ -1,0 +1,31 @@
+/* Notice complète dépliée dans le formulaire : conteneur défilant pour ne pas repousser la case trop loin. */
+.bloc-notice-rgpd__complete {
+  max-height: 24rem;
+  overflow-y: auto;
+  border: 1px solid var(--couleur-bordure);
+  border-radius: var(--rayon-bordure);
+  background-color: var(--couleur-fond-secondaire);
+  padding: var(--espace-petit);
+  margin-bottom: var(--espace-moyen);
+}
+
+.bloc-notice-rgpd__lien {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--couleur-primaire);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+
+.bloc-notice-rgpd__case {
+  display: flex;
+  gap: var(--espace-petit);
+  align-items: flex-start;
+}
+
+.bloc-notice-rgpd__case input {
+  flex-shrink: 0;
+  margin-top: 0.25rem;
+}

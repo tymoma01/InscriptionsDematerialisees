@@ -4,6 +4,7 @@
 // (nir-encryption-key, nir-hmac-key), pour vérifier le comportement réel de bout en bout.
 // Usage : node scripts/testUniciteInscriptionCandidat.js (nécessite az login préalable)
 
+const { NOTICE_RGPD_VERSION } = require('../src/core/vivier/noticeRgpd');
 const { obtenirKnex } = require('../src/db/knex');
 const { inscrireCandidat, ErreurInscriptionConflit } = require('../src/core/dossier/dossierService');
 
@@ -39,7 +40,8 @@ function donneesInscriptionValides(overrides = {}) {
     cas2Ame: 'non',
     cas3MutuelleIndividuelle: 'non',
     cas4MutuelleCollective: 'non',
-    consentementDiffusion: 'refuse',
+    vivierAccepte: false,
+    versionNotice: NOTICE_RGPD_VERSION,
     charteMention: 'Lu et Approuvé',
     charteSignatureImage: 'data:image/png;base64,dGVzdC1zaWduYXR1cmU=',
     ...overrides,

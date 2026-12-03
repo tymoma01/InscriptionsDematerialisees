@@ -21,12 +21,18 @@ export async function listerDossiers({ statut, dispoDebut, vue } = {}) {
   return data;
 }
 
-// Export Excel des consentements RGPD (Admin et RH) : les dossiers EXACTEMENT affichés à l'écran (leurs
-// identifiants) et la description des filtres en cours, conservée dans le journal d'audit. Renvoie le fichier et son nom.
-export async function exporterConsentementsRgpd({ dossierIds, filtres }) {
-  const reponse = await api.post('/dossiers/export-consentements-rgpd', { dossierIds, filtres }, { responseType: 'blob' });
-  const nom = /filename="([^"]+)"/.exec(reponse.headers['content-disposition'] ?? '')?.[1] ?? 'Consentements_RGPD.xlsx';
+// Export Excel du vivier (Admin et RH) : les dossiers EXACTEMENT affichés à l'écran (leurs identifiants) et la
+// description des filtres en cours, conservée dans le journal d'audit. Renvoie le fichier et son nom.
+export async function exporterVivier({ dossierIds, filtres }) {
+  const reponse = await api.post('/dossiers/export-vivier', { dossierIds, filtres }, { responseType: 'blob' });
+  const nom = /filename="([^"]+)"/.exec(reponse.headers['content-disposition'] ?? '')?.[1] ?? 'Vivier.xlsx';
   return { blob: reponse.data, nom };
+}
+
+// Retrait de l'accord vivier à la demande du candidat : renvoie { vivier } (dernier choix, désormais refusé).
+export async function retirerAccordVivier(dossierId) {
+  const { data } = await api.post(`/dossiers/${dossierId}/vivier/retrait`);
+  return data;
 }
 
 // Corrige la disponibilité d'un candidat "Validé - prêt à l'embauche" — SANS

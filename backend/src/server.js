@@ -8,6 +8,7 @@ const { demarrerCronBasculeTestNonRealise } = require('./jobs/basculeTestNonReal
 const { demarrerCronSyncCalendrierManuel } = require('./jobs/syncCalendrierManuelCron');
 const { demarrerCronRappel } = require('./jobs/rappelCron');
 const { demarrerCronRattrapageAnnulationTest } = require('./jobs/rattrapageAnnulationTestCron');
+const { demarrerCronPurgeRgpd } = require('./jobs/purgeRgpdCron');
 
 // Filet de sécurité contre les rejets de promesse jamais rattrapés — sans lui, Node (depuis la
 // v15, comportement par défaut) tue TOUT le process au premier rejet non observé. Constaté en
@@ -81,6 +82,9 @@ async function demarrer() {
 
     // voir jobs/rattrapageAnnulationTestCron.js pour la fréquence et le verrou anti-chevauchement.
     demarrerCronRattrapageAnnulationTest();
+
+    // voir jobs/purgeRgpdCron.js (une fois par jour) et config/env.js#PURGE_RGPD_REELLE (simulation par défaut).
+    demarrerCronPurgeRgpd();
   } else {
     console.log('Crons in-process désactivés (ACTIVER_CRONS_INTERNES=false).');
   }

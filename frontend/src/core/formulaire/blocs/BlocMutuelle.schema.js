@@ -4,10 +4,10 @@ const OUI_NON = ['oui', 'non'];
 
 export const blocMutuelleSchema = z
   .object({
-    cas1CmuC: z.enum(OUI_NON, { required_error: 'Merci de répondre à cette question' }),
-    cas2Ame: z.enum(OUI_NON, { required_error: 'Merci de répondre à cette question' }),
-    cas3MutuelleIndividuelle: z.enum(OUI_NON, { required_error: 'Merci de répondre à cette question' }),
-    cas4MutuelleCollective: z.enum(OUI_NON, { required_error: 'Merci de répondre à cette question' }),
+    cas1CmuC: z.enum(OUI_NON, { message: 'erreur.reponseObligatoire' }),
+    cas2Ame: z.enum(OUI_NON, { message: 'erreur.reponseObligatoire' }),
+    cas3MutuelleIndividuelle: z.enum(OUI_NON, { message: 'erreur.reponseObligatoire' }),
+    cas4MutuelleCollective: z.enum(OUI_NON, { message: 'erreur.reponseObligatoire' }),
     certificationAucuneDispense: z.boolean().default(false),
   })
   // La certification est contradictoire dès qu'un des 4 cas de dispense est "Oui" —
@@ -19,7 +19,7 @@ export const blocMutuelleSchema = z
         (cas) => cas === 'non',
       ),
     {
-      message: "La certification n'est possible que si les 4 cas de dispense sont à « Non »",
+      message: 'erreur.certificationImpossible',
       path: ['certificationAucuneDispense'],
     },
   );

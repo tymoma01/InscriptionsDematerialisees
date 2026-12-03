@@ -10,25 +10,25 @@ const NOM_REGEX = /^[A-Za-zÀ-ÖØ-öø-ÿ' -]+$/;
 const CODE_POSTAL_REGEX = /^\d{5}$/;
 
 export const blocCoordonneesSchema = z.object({
-  adresse: z.string().trim().min(1, "Le numéro et le nom de rue sont obligatoires"),
-  codePostal: z.string().trim().regex(CODE_POSTAL_REGEX, 'Le code postal doit contenir 5 chiffres'),
+  adresse: z.string().trim().min(1, 'erreur.adresseObligatoire'),
+  codePostal: z.string().trim().regex(CODE_POSTAL_REGEX, 'erreur.codePostalFormat'),
   ville: z
     .string()
     .trim()
-    .min(1, 'La ville est obligatoire')
-    .regex(NOM_REGEX, 'La ville ne peut contenir que des lettres, espaces, tirets ou apostrophes'),
+    .min(1, 'erreur.villeObligatoire')
+    .regex(NOM_REGEX, 'erreur.villeFormat'),
   telephone: z
     .string()
     .trim()
-    .regex(TELEPHONE_REGEX, 'Le téléphone doit être un numéro français à 10 chiffres'),
-  email: z.string().trim().email('Adresse email invalide'),
+    .regex(TELEPHONE_REGEX, 'erreur.telephoneFormat'),
+  email: z.string().trim().email('erreur.emailInvalide'),
   contactUrgenceNom: z
     .string()
     .trim()
-    .min(1, "Le nom du contact d'urgence est obligatoire")
-    .regex(NOM_REGEX, "Le nom du contact d'urgence ne peut contenir que des lettres, espaces, tirets ou apostrophes"),
+    .min(1, 'erreur.contactUrgenceNomObligatoire')
+    .regex(NOM_REGEX, 'erreur.contactUrgenceNomFormat'),
   contactUrgenceTelephone: z
     .string()
     .trim()
-    .regex(TELEPHONE_REGEX, "Le téléphone du contact d'urgence doit être un numéro français à 10 chiffres"),
+    .regex(TELEPHONE_REGEX, 'erreur.contactUrgenceTelephoneFormat'),
 });

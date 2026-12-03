@@ -180,25 +180,25 @@ describe('creneauxProposes', () => {
   });
 });
 
-describe('filtre Consentement RGPD', () => {
+describe('filtre Vivier', () => {
   const liste = [
-    dossier({ id: 1, consentement_rgpd: 'autorise' }),
-    dossier({ id: 2, consentement_rgpd: 'refuse' }),
+    dossier({ id: 1, vivier_accepte: true }),
+    dossier({ id: 2, vivier_accepte: false }),
     dossier({ id: 3 }),
   ];
   const options = { recherche: '', entitesFiltre: new Set() };
 
-  test('« Autorise » et « N’autorise pas » ne gardent que leur catégorie ; sans filtre, tout (dossier sans choix compris)', () => {
-    expect(filtrerDossiers(liste, { ...options, consentementFiltre: 'autorise' }).map((d) => d.id)).toEqual([1]);
-    expect(filtrerDossiers(liste, { ...options, consentementFiltre: 'refuse' }).map((d) => d.id)).toEqual([2]);
-    expect(filtrerDossiers(liste, { ...options, consentementFiltre: '' }).map((d) => d.id)).toEqual([1, 2, 3]);
+  test('« Oui » ne garde que les accords ; « Non » les refus et les dossiers sans choix (hors vivier) ; sans filtre, tout', () => {
+    expect(filtrerDossiers(liste, { ...options, vivierFiltre: 'oui' }).map((d) => d.id)).toEqual([1]);
+    expect(filtrerDossiers(liste, { ...options, vivierFiltre: 'non' }).map((d) => d.id)).toEqual([2, 3]);
+    expect(filtrerDossiers(liste, { ...options, vivierFiltre: '' }).map((d) => d.id)).toEqual([1, 2, 3]);
   });
 
   test('se combine avec les autres filtres (entité Tertiaire)', () => {
     const mixte = [
-      dossier({ id: 1, consentement_rgpd: 'autorise', postesHotel: [], postesBureau: ['accueil'] }),
-      dossier({ id: 2, consentement_rgpd: 'autorise' }),
+      dossier({ id: 1, vivier_accepte: true, postesHotel: [], postesBureau: ['accueil'] }),
+      dossier({ id: 2, vivier_accepte: true }),
     ];
-    expect(filtrerDossiers(mixte, { ...options, entitesFiltre: new Set(['bureau']), consentementFiltre: 'autorise' }).map((d) => d.id)).toEqual([1]);
+    expect(filtrerDossiers(mixte, { ...options, entitesFiltre: new Set(['bureau']), vivierFiltre: 'oui' }).map((d) => d.id)).toEqual([1]);
   });
 });

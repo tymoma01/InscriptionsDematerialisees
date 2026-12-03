@@ -5,17 +5,17 @@ import FiltresStatut from '../../core/dossier/FiltresStatut';
 import FiltreEntite from '../../core/dossier/FiltreEntite';
 import FiltreEtudiant from '../../core/dossier/FiltreEtudiant';
 import FiltreMetier from '../../core/dossier/FiltreMetier';
-import FiltreConsentementRgpd from '../../core/dossier/FiltreConsentementRgpd';
+import FiltreVivier from '../../core/dossier/FiltreVivier';
 import { CODES_EXPERIENCE_ACCECIT, libelleExperience, varianteExperience } from '../../core/dossier/BadgeExperience';
 import FiltresRechercheDossiers from '../../core/dossier/FiltresRechercheDossiers';
 import FiltresDisponibilites from '../../core/filtres/FiltresDisponibilites';
 import {
   FILTRE_ETUDIANT,
-  FILTRE_RGPD_AUTORISE,
-  FILTRE_RGPD_REFUSE,
+  FILTRE_VIVIER_OUI,
+  FILTRE_VIVIER_NON,
   basculerChoixUnique,
   compterEtudiants,
-  correspondFiltreConsentement,
+  correspondFiltreVivier,
   creneauxProposes,
   filtrerDossiers,
 } from '../../core/dossier/filtrerDossiers';
@@ -24,7 +24,7 @@ import EnTeteBackOffice from '../../core/auth/EnTeteBackOffice';
 import { useSession } from '../../core/auth/useSession';
 import { peut, ROLE_INSPECTEUR_HOTELLERIE, ROLE_PLANNING_TERTIAIRE } from '../../core/auth/permissions';
 import PageBackOffice from '../../core/backOffice/PageBackOffice';
-import { listerDossiers, listerStatuts, corrigerDisponibiliteEmbauche, exporterConsentementsRgpd } from '../../services/dossierService';
+import { listerDossiers, listerStatuts, corrigerDisponibiliteEmbauche, exporterVivier } from '../../services/dossierService';
 import { useRafraichissementAuto } from '../../core/dossier/useRafraichissementAuto';
 import { dateDuJourParis } from '../../core/dossier/dateDuJourParis';
 import ModaleRelanceGroupee from '../../core/dossier/ModaleRelanceGroupee';
@@ -123,13 +123,13 @@ export default function TableauDeBordAccueil({ vue = null }) {
   const [metierFiltre, setMetierFiltre] = useParametreURL('metier', '');
   const basculerMetierFiltre = (code) => setMetierFiltre(basculerChoixUnique(metierFiltre, code));
 
-  // Filtre « Consentement RGPD » (Admin et RH seulement) : '' (aucun), 'autorise' ou 'refuse', persistant dans
+  // Filtre « Vivier » (Admin et RH seulement) : '' (aucun), 'oui' ou 'non', persistant dans
   // l'URL comme les autres. Sans le droit, l'écran ne change pas : ni filtre, ni pastilles, ni bouton, et une
   // valeur d'URL éventuelle est ignorée (le serveur n'envoie d'ailleurs pas le champ aux autres rôles).
-  const peutConsentementsRgpd = peut(utilisateur, 'consentementsRgpd');
-  const [consentementBrut, setConsentementFiltre] = useParametreURL('rgpd', '');
-  const consentementFiltre = peutConsentementsRgpd && (consentementBrut === FILTRE_RGPD_AUTORISE || consentementBrut === FILTRE_RGPD_REFUSE) ? consentementBrut : '';
-  const basculerConsentementFiltre = (choix) => setConsentementFiltre(basculerChoixUnique(consentementFiltre, choix));
+  const peutVivier = peut(utilisateur, 'vivierDossiers');
+  const [vivierBrut, setVivierFiltre] = useParametreURL('vivier', '');
+  const vivierFiltre = peutVivier && (vivierBrut === FILTRE_VIVIER_OUI || vivierBrut === FILTRE_VIVIER_NON) ? vivierBrut : '';
+  const basculerVivierFiltre = (choix) => setVivierFiltre(basculerChoixUnique(vivierFiltre, choix));
 
   // Bloc des filtres repliable pour laisser la place au tableau. Masquer ne désactive aucun filtre :
   // le bouton signale ceux qui restent appliqués (tout paramètre d'adresse autre que `filtres`).
@@ -351,9 +351,9 @@ export default function TableauDeBordAccueil({ vue = null }) {
         metierFiltre,
         entitesFiltre: new Set(),
         etudiantFiltre,
-        consentementFiltre,
+        vivierFiltre,
       }),
-    [dossiers, recherche, codePostalFiltre, metierFiltre, dateDebutFiltre, dateFinFiltre, etudiantFiltre, consentementFiltre, creneauxFiltre, joursFiltre],
+    [dossiers, recherche, codePostalFiltre, metierFiltre, dateDebutFiltre, dateFinFiltre, etudiantFiltre, vivierFiltre, creneauxFiltre, joursFiltre],
   );
 
   // Recherche/dates/entité, SANS le filtre « Étudiant » : base du compteur Étudiant,
@@ -370,9 +370,9 @@ export default function TableauDeBordAccueil({ vue = null }) {
         joursFiltre,
         metierFiltre,
         entitesFiltre,
-        consentementFiltre,
+        vivierFiltre,
       }),
-    [dossiers, recherche, codePostalFiltre, metierFiltre, dateDebutFiltre, dateFinFiltre, entitesFiltre, consentementFiltre, creneauxFiltre, joursFiltre],
+    [dossiers, recherche, codePostalFiltre, metierFiltre, dateDebutFiltre, dateFinFiltre, entitesFiltre, vivierFiltre, creneauxFiltre, joursFiltre],
   );
 
   // Recherche/dates/entité (ni statut ni expérience) : base commune aux DEUX familles de
@@ -393,9 +393,9 @@ export default function TableauDeBordAccueil({ vue = null }) {
         metierFiltre,
         entitesFiltre,
         etudiantFiltre,
-        consentementFiltre,
+        vivierFiltre,
       }),
-    [dossiers, recherche, codePostalFiltre, metierFiltre, dateDebutFiltre, dateFinFiltre, entitesFiltre, etudiantFiltre, consentementFiltre, creneauxFiltre, joursFiltre],
+    [dossiers, recherche, codePostalFiltre, metierFiltre, dateDebutFiltre, dateFinFiltre, entitesFiltre, etudiantFiltre, vivierFiltre, creneauxFiltre, joursFiltre],
   );
 
   // Recherche/dates/entité/expérience (pas encore le statut) : c'est cette liste, group par
@@ -640,10 +640,10 @@ export default function TableauDeBordAccueil({ vue = null }) {
     [dossiersSansFiltreEtudiant, correspondStatutEtExperience],
   );
 
-  // Compteurs « Consentement RGPD » : tous les autres filtres appliqués (statut, expérience, entité, recherche...),
+  // Compteurs « Vivier » : tous les autres filtres appliqués (statut, expérience, entité, recherche...),
   // celui-ci ignoré, et la même règle d'affichage que le tableau (Embauché masqué hors filtre « Embauché ») :
   // chaque pastille compte exactement les lignes qu'elle afficherait.
-  const dossiersSansFiltreConsentement = useMemo(
+  const dossiersSansFiltreVivier = useMemo(
     () =>
       filtrerDossiers(dossiers, {
         recherche,
@@ -659,30 +659,30 @@ export default function TableauDeBordAccueil({ vue = null }) {
       }).filter((dossier) => correspondStatutEtExperience(dossier) && (statutFiltre === 'embauche' || dossier.statut_code !== 'embauche')),
     [dossiers, recherche, codePostalFiltre, dateDebutFiltre, dateFinFiltre, metierFiltre, entitesFiltre, etudiantFiltre, creneauxFiltre, joursFiltre, correspondStatutEtExperience, statutFiltre],
   );
-  const compteurConsentementAutorise = useMemo(
-    () => dossiersSansFiltreConsentement.filter((dossier) => correspondFiltreConsentement(dossier, FILTRE_RGPD_AUTORISE)).length,
-    [dossiersSansFiltreConsentement],
+  const compteurVivierOui = useMemo(
+    () => dossiersSansFiltreVivier.filter((dossier) => correspondFiltreVivier(dossier, FILTRE_VIVIER_OUI)).length,
+    [dossiersSansFiltreVivier],
   );
-  const compteurConsentementRefuse = useMemo(
-    () => dossiersSansFiltreConsentement.filter((dossier) => correspondFiltreConsentement(dossier, FILTRE_RGPD_REFUSE)).length,
-    [dossiersSansFiltreConsentement],
+  const compteurVivierNon = useMemo(
+    () => dossiersSansFiltreVivier.filter((dossier) => correspondFiltreVivier(dossier, FILTRE_VIVIER_NON)).length,
+    [dossiersSansFiltreVivier],
   );
 
   // Export Excel : EXACTEMENT les dossiers affichés (dossierIdsVisibles) avec tous les filtres en cours ; les
   // filtres sont décrits à partir de l'adresse (clé -> valeurs séparées par des virgules) pour le journal d'audit.
-  const [exportRgpdEnCours, setExportRgpdEnCours] = useState(false);
-  const [erreurExportRgpd, setErreurExportRgpd] = useState(null);
-  const lancerExportRgpd = async () => {
-    if (exportRgpdEnCours || dossierIdsVisibles.length === 0) return;
-    setExportRgpdEnCours(true);
-    setErreurExportRgpd(null);
+  const [exportVivierEnCours, setExportVivierEnCours] = useState(false);
+  const [erreurExportVivier, setErreurExportVivier] = useState(null);
+  const lancerExportVivier = async () => {
+    if (exportVivierEnCours || dossierIdsVisibles.length === 0) return;
+    setExportVivierEnCours(true);
+    setErreurExportVivier(null);
     try {
       const filtres = {};
       searchParams.forEach((valeur, cle) => {
         if (cle === 'filtres') return;
         filtres[cle] = filtres[cle] ? `${filtres[cle]},${valeur}` : valeur;
       });
-      const { blob, nom } = await exporterConsentementsRgpd({ dossierIds: dossierIdsVisibles, filtres });
+      const { blob, nom } = await exporterVivier({ dossierIds: dossierIdsVisibles, filtres });
       const adresse = URL.createObjectURL(blob);
       const lien = document.createElement('a');
       lien.href = adresse;
@@ -692,9 +692,9 @@ export default function TableauDeBordAccueil({ vue = null }) {
       lien.remove();
       URL.revokeObjectURL(adresse);
     } catch (erreurRequete) {
-      setErreurExportRgpd("L'export n'a pas pu être généré. Réessayez.");
+      setErreurExportVivier("L'export n'a pas pu être généré. Réessayez.");
     } finally {
-      setExportRgpdEnCours(false);
+      setExportVivierEnCours(false);
     }
   };
 
@@ -713,9 +713,9 @@ export default function TableauDeBordAccueil({ vue = null }) {
         joursFiltre,
         entitesFiltre,
         etudiantFiltre,
-        consentementFiltre,
+        vivierFiltre,
       }),
-    [dossiers, recherche, codePostalFiltre, dateDebutFiltre, dateFinFiltre, entitesFiltre, etudiantFiltre, consentementFiltre, creneauxFiltre, joursFiltre],
+    [dossiers, recherche, codePostalFiltre, dateDebutFiltre, dateFinFiltre, entitesFiltre, etudiantFiltre, vivierFiltre, creneauxFiltre, joursFiltre],
   );
   const compteursParMetier = useMemo(() => {
     const compte = {};
@@ -820,19 +820,19 @@ export default function TableauDeBordAccueil({ vue = null }) {
                     />
                   )}
                   <FiltreEtudiant actif={etudiantFiltre === FILTRE_ETUDIANT} onBasculer={basculerEtudiantFiltre} compteur={compteurEtudiant} />
-                  {peutConsentementsRgpd && (
+                  {peutVivier && (
                     <>
-                      <FiltreConsentementRgpd
-                        consentementFiltre={consentementFiltre}
-                        onBasculer={basculerConsentementFiltre}
-                        compteurAutorise={compteurConsentementAutorise}
-                        compteurRefuse={compteurConsentementRefuse}
+                      <FiltreVivier
+                        vivierFiltre={vivierFiltre}
+                        onBasculer={basculerVivierFiltre}
+                        compteurOui={compteurVivierOui}
+                        compteurNon={compteurVivierNon}
                       />
-                      <div className="tableau-bord-accueil__export-rgpd">
-                        <button type="button" onClick={lancerExportRgpd} disabled={exportRgpdEnCours || dossierIdsVisibles.length === 0}>
-                          {exportRgpdEnCours ? 'Export en cours…' : 'Exporter la liste RGPD (Excel)'}
+                      <div className="tableau-bord-accueil__export-vivier">
+                        <button type="button" onClick={lancerExportVivier} disabled={exportVivierEnCours || dossierIdsVisibles.length === 0}>
+                          {exportVivierEnCours ? 'Export en cours…' : 'Exporter le vivier (Excel)'}
                         </button>
-                        {erreurExportRgpd && <p role="alert">{erreurExportRgpd}</p>}
+                        {erreurExportVivier && <p role="alert">{erreurExportVivier}</p>}
                       </div>
                     </>
                   )}

@@ -36,6 +36,7 @@ function mockerKnex(t) {
     date_creation: DATE_CREATION_DOSSIER_TEST,
     candidat_nom: 'Martin',
     candidat_prenom: 'Sophie',
+    rang_homonyme: 1,
   }));
 }
 
@@ -322,7 +323,7 @@ test('uploaderPieceJustificative uploade vers le connecteur puis enregistre la r
   // 'cni.pdf' seul) : évite que deux types de pièces capturés depuis le même fichier source
   // n'atterrissent au même chemin OneDrive (voir le commentaire dans pieceJustificativeService.js).
   assert.deepEqual(uploadMock.mock.calls[0].arguments, [
-    { id: 42, dateCreation: DATE_CREATION_DOSSIER_TEST, nomCandidat: 'Martin', prenomCandidat: 'Sophie' },
+    { id: 42, dateCreation: DATE_CREATION_DOSSIER_TEST, nomCandidat: 'Martin', prenomCandidat: 'Sophie', rangHomonyme: 1 },
     { nom: 'CNI_cni.pdf', contenu: Buffer.from('contenu') },
   ]);
   assert.equal(enregistrerMock.mock.calls.length, 1);

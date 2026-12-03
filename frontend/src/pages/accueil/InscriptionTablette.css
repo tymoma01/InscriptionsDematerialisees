@@ -227,3 +227,25 @@
   color: var(--couleur-texte-secondaire);
   font-size: 0.85rem;
 }
+
+/* Titre et sélecteur de langue sur une même ligne : le candidat peut changer de langue à tout
+   moment sans revenir à l'écran de choix. */
+.page-inscription-tablette__titre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-moyen);
+}
+
+.page-inscription-tablette__langue {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-petit);
+  color: var(--couleur-texte-secondaire);
+}
+
+.page-inscription-tablette__langue select {
+  min-height: 2.5rem;
+  font-size: 1rem;
+}

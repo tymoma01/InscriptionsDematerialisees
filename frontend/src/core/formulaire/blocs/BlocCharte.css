@@ -30,3 +30,10 @@
   color: var(--couleur-texte-secondaire);
   cursor: not-allowed;
 }
+
+.bloc-charte__avertissement-traduction {
+  margin: 0 0 var(--espace-petit);
+  color: var(--couleur-texte-secondaire);
+  font-size: 0.9rem;
+  font-style: italic;
+}

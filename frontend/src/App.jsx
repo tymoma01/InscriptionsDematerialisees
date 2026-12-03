@@ -13,6 +13,7 @@ import HistoriqueEvaluations from './pages/evaluation/HistoriqueEvaluations';
 import Utilisateurs from './pages/admin/Utilisateurs';
 import Indicateurs from './pages/tableauDeBord/Indicateurs';
 import Connexion from './pages/connexion/Connexion';
+import Confidentialite from './pages/confidentialite/Confidentialite';
 import DemandeDpae from './pages/coordination/DemandeDpae';
 import SuiviDemandesDpae from './pages/coordination/SuiviDemandesDpae';
 import DemandesAValiderDpae from './pages/coordination/DemandesAValiderDpae';
@@ -43,6 +44,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<InscriptionTablette />} />
         <Route path="/connexion" element={<Connexion />} />
+        {/* Notice RGPD : publique, adresse stable citée dans les emails aux candidats. */}
+        <Route path="/confidentialite" element={<Confidentialite />} />
         <Route
           path="/accueil/tableau-de-bord"
           element={
