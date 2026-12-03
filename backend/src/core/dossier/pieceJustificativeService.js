@@ -161,6 +161,7 @@ async function uploaderPieceJustificative(entite, { dossierId, typePieceCode, no
     dateCreation: dossier.date_creation,
     nomCandidat: dossier.candidat_nom,
     prenomCandidat: dossier.candidat_prenom,
+    rangHomonyme: dossier.rang_homonyme,
   };
   // typePieceCode préfixé au nom transmis au connecteur (pas nomFichier seul, tel quel côté DB
   // — voir enregistrerPieceJustificative plus bas, qui garde le nom d'origine pour l'affichage/le

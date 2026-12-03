@@ -202,7 +202,7 @@
 }
 
 /* Resserre la paire libellé/valeur dans les cartes en lecture seule (Coordonnées, Situation
-   professionnelle, Mutuelle d'entreprise, Consentement RGPD — audit 2026-09-15, demande
+   professionnelle, Mutuelle d’entreprise, Protection des données — audit 2026-09-15, demande
    explicite) : la valeur suivait justify-content: space-between hérité de .ligne ci-dessus, donc
    collée au bord droit de toute la carte/cellule de grille — un grand vide séparait un libellé
    court (ex. "Disponibilité") de sa réponse (ex. "Immédiate"). Ici la valeur suit directement le
@@ -541,4 +541,13 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: 0.3rem;
+}
+
+/* Retrait de l'accord vivier (SectionVivier.jsx) : bouton puis confirmation sur la même ligne. */
+.informations-inscription__retrait-vivier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-petit);
+  margin-top: var(--espace-petit);
 }

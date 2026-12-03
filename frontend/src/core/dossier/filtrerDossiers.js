@@ -72,15 +72,16 @@ export function compterEtudiants(dossiers) {
   return dossiers.filter((dossier) => correspondFiltreEtudiant(dossier, FILTRE_ETUDIANT)).length;
 }
 
-// Filtre « Consentement RGPD » (Admin et RH seulement, le serveur n'envoie le champ qu'à eux) : '' (aucune
-// restriction), 'autorise' (« J'autorise », avec signature) ou 'refuse' (« Je n'autorise pas », sans signature).
-// Un dossier sans choix enregistré (consentement_rgpd absent) n'a pas de pastille : il ne correspond à aucune des deux.
-export const FILTRE_RGPD_AUTORISE = 'autorise';
-export const FILTRE_RGPD_REFUSE = 'refuse';
+// Filtre « Vivier » (Admin et RH seulement, le serveur n'envoie le champ qu'à eux) : '' (aucune restriction), 'oui'
+// (dernier choix du candidat : accord pour la conservation du profil) ou 'non'. Sans aucun choix enregistré
+// (vivier_accepte absent, dossier antérieur à la notice), le candidat est hors vivier : il compte dans « Non ».
+export const FILTRE_VIVIER_OUI = 'oui';
+export const FILTRE_VIVIER_NON = 'non';
 
-export function correspondFiltreConsentement(dossier, consentementFiltre) {
-  if (consentementFiltre !== FILTRE_RGPD_AUTORISE && consentementFiltre !== FILTRE_RGPD_REFUSE) return true;
-  return dossier.consentement_rgpd === consentementFiltre;
+export function correspondFiltreVivier(dossier, vivierFiltre) {
+  if (vivierFiltre === FILTRE_VIVIER_OUI) return dossier.vivier_accepte === true;
+  if (vivierFiltre === FILTRE_VIVIER_NON) return dossier.vivier_accepte !== true;
+  return true;
 }
 
 // Filtre « Métier » : '' (aucune restriction) ou un code de poste ; le dossier doit l'avoir déclaré
@@ -118,7 +119,7 @@ export function basculerChoixUnique(actuel, choix) {
 
 export function filtrerDossiers(
   dossiers,
-  { recherche, codePostalFiltre, dateDebutFiltre, dateFinFiltre, libellePoste, entitesFiltre, etudiantFiltre = '', metierFiltre = '', consentementFiltre = '', creneauxFiltre, joursFiltre },
+  { recherche, codePostalFiltre, dateDebutFiltre, dateFinFiltre, libellePoste, entitesFiltre, etudiantFiltre = '', metierFiltre = '', vivierFiltre = '', creneauxFiltre, joursFiltre },
 ) {
   // Code postal : champ de filtre séparé (comme Du/Au), plus intégré à `recherche` (voir
   // FiltresRechercheDossiers.jsx) — même comportement "commence par", null-safe, que l'ancien
@@ -208,7 +209,7 @@ export function filtrerDossiers(
     }
     if (!correspondFiltreEtudiant(dossier, etudiantFiltre)) return false;
     if (!correspondFiltreMetier(dossier, metierFiltre)) return false;
-    if (!correspondFiltreConsentement(dossier, consentementFiltre)) return false;
+    if (!correspondFiltreVivier(dossier, vivierFiltre)) return false;
     if (!correspondAuMoinsUn(dossier.creneaux, creneauxFiltre)) return false;
     if (!correspondAuMoinsUn(dossier.joursDisponibles, joursFiltre)) return false;
     return true;

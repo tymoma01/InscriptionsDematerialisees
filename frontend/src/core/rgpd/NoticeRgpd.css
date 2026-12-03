@@ -1,0 +1,18 @@
+.notice-rgpd__version {
+  color: var(--couleur-texte-secondaire);
+  font-size: 0.9rem;
+}
+
+.notice-rgpd__tableau {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: var(--espace-moyen);
+}
+
+.notice-rgpd__tableau th,
+.notice-rgpd__tableau td {
+  border: 1px solid var(--couleur-bordure);
+  padding: var(--espace-petit);
+  text-align: left;
+  vertical-align: top;
+}

@@ -310,3 +310,39 @@ test('lister traduit une erreur 429 (limite de débit) en message clair', async 
 
   await assert.rejects(() => connecteurMocke.lister(DOSSIER_INFO_TEST), /Limite de débit Microsoft Graph atteinte/);
 });
+
+test('supprimerDossierSiVide supprime les dossiers vides d\'un homonyme, y compris le dossier commun sans tiret, et laisse un dossier non vide', async (t) => {
+  const supprimes = [];
+  const vide = { valeur: { value: [] } };
+  const chemins = {
+    ancien: DOSSIER_INFO_TEST.id,
+    homonyme: '2026/JUILLET/DUPONT-_JEAN',
+    commun: CHEMIN_DOSSIER_CANDIDAT_TEST,
+  };
+  const client = creerClientMock({
+    [`GET ${CHEMIN_DRIVES}`]: REPONSE_DRIVES_OK,
+    [`GET /drives/drive-1/root:/${chemins.ancien}:/children`]: { erreur: { statusCode: 404, code: 'itemNotFound' } },
+    [`GET /drives/drive-1/root:/${chemins.homonyme}:/children`]: vide,
+    [`GET /drives/drive-1/root:/${chemins.commun}:/children`]: vide,
+    [`DELETE /drives/drive-1/root:/${chemins.ancien}`]: { erreur: { statusCode: 404, code: 'itemNotFound' } },
+    [`DELETE /drives/drive-1/root:/${chemins.homonyme}`]: { valeur: () => supprimes.push(chemins.homonyme) },
+    [`DELETE /drives/drive-1/root:/${chemins.commun}`]: { valeur: () => supprimes.push(chemins.commun) },
+  });
+  const connecteurMocke = chargerConnecteurAvecClient(t, client);
+
+  await connecteurMocke.supprimerDossierSiVide({ ...DOSSIER_INFO_TEST, rangHomonyme: 1 });
+  assert.deepEqual(supprimes, [chemins.homonyme, chemins.commun]);
+});
+
+test('supprimerDossierSiVide laisse en place un dossier qui contient encore des pièces (autre homonyme)', async (t) => {
+  const client = creerClientMock({
+    [`GET ${CHEMIN_DRIVES}`]: REPONSE_DRIVES_OK,
+    [`GET /drives/drive-1/root:/${DOSSIER_INFO_TEST.id}:/children`]: { erreur: { statusCode: 404, code: 'itemNotFound' } },
+    [`DELETE /drives/drive-1/root:/${DOSSIER_INFO_TEST.id}`]: { erreur: { statusCode: 404, code: 'itemNotFound' } },
+    [`GET /drives/drive-1/root:/${CHEMIN_DOSSIER_CANDIDAT_TEST}:/children`]: { valeur: { value: [{ id: 'piece-autre-candidat' }] } },
+  });
+  const connecteurMocke = chargerConnecteurAvecClient(t, client);
+
+  // Aucun DELETE simulé sur le dossier non vide : un appel ferait échouer le test.
+  await connecteurMocke.supprimerDossierSiVide(DOSSIER_INFO_TEST);
+});

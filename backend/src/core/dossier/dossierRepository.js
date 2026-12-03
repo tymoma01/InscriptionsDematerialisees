@@ -2,6 +2,7 @@
 // aucune règle métier ici (orchestrée par dossierService.js).
 const { normaliserTexteIdentite, normaliserDonneesBloc } = require('./normalisationIdentite');
 const perimetreDossiers = require('../auth/perimetreDossiers');
+const vivierRepository = require('../vivier/vivierRepository');
 
 async function insererCandidat(
   trx,
@@ -89,9 +90,16 @@ function trouverStatutInitial(trx, entiteId) {
 
 // estEtudiant (2026-10-01, migration 074) : réponse à « Êtes-vous étudiant ? » ; null si non fournie
 // (appelants hors inscription, ex. scripts de données de test).
-async function creerDossier(trx, { candidatId, entiteId, statutId, estEtudiant = null }) {
+// rangHomonyme : voir homonymes.js.
+async function creerDossier(trx, { candidatId, entiteId, statutId, estEtudiant = null, rangHomonyme = 0 }) {
   const [dossier] = await trx('dossiers')
-    .insert({ candidat_id: candidatId, entite_id: entiteId, statut_id: statutId, est_etudiant: estEtudiant })
+    .insert({
+      candidat_id: candidatId,
+      entite_id: entiteId,
+      statut_id: statutId,
+      est_etudiant: estEtudiant,
+      rang_homonyme: rangHomonyme,
+    })
     .returning('id');
   return dossier.id;
 }
@@ -370,7 +378,7 @@ function mettreAJourDateEmbauche(trx, { dossierId, dateEmbauche }) {
 // utilisateur explicite.
 // `perimetre` (2026-10-01, core/auth/perimetreDossiers.js) : { typePoste, statutsCodes } pour un rôle
 // à périmètre restreint (Inspecteur Hôtellerie) — filtre appliqué EN BASE ; null = aucun filtre.
-function listerDossiers(bd, entiteId, { statutCode, dispoDebut, perimetre = null, avecConsentementRgpd = false } = {}) {
+function listerDossiers(bd, entiteId, { statutCode, dispoDebut, perimetre = null, avecVivier = false } = {}) {
   const requete = bd('dossiers')
     .join('candidats', 'candidats.id', 'dossiers.candidat_id')
     .join('statuts', 'statuts.id', 'dossiers.statut_id')
@@ -424,6 +432,7 @@ function listerDossiers(bd, entiteId, { statutCode, dispoDebut, perimetre = null
       'dossiers.date_maj',
       'candidats.nom as candidat_nom',
       'candidats.prenom as candidat_prenom',
+      'dossiers.rang_homonyme',
       // Abréviation FDC/VDC du poste femme/valet de chambre dans la liste « Dossiers candidats ».
       'candidats.civilite as candidat_civilite',
       'statuts.code as statut_code',
@@ -458,14 +467,10 @@ function listerDossiers(bd, entiteId, { statutCode, dispoDebut, perimetre = null
     requete.andWhere('statuts.code', statutCode);
   }
 
-  // Choix de consentement RGPD (« autorise » / « refuse »), pour les seuls rôles qui y ont droit : ni jointure ni
-  // colonne pour les autres. Seule la valeur du choix est lue, jamais l'image de signature du même bloc.
-  if (avecConsentementRgpd) {
-    requete
-      .leftJoin('dossier_donnees_formulaire as bloc_consentement', function jointureConsentement() {
-        this.on('bloc_consentement.dossier_id', '=', 'dossiers.id').andOn('bloc_consentement.bloc_code', '=', bd.raw('?', ['consentement_rgpd']));
-      })
-      .select(bd.raw("bloc_consentement.donnees->>'consentementDiffusion' as consentement_rgpd"));
+  // Accord vivier (dernier choix du candidat), pour les seuls rôles qui y ont droit : ni jointure ni colonne pour
+  // les autres. Aucun choix enregistré = hors vivier (le front lit `vivier_accepte !== true`).
+  if (avecVivier) {
+    requete.joinRaw(vivierRepository.JOINTURE_DERNIER_CHOIX).select('vivier.accepte as vivier_accepte');
   }
 
   // Disponibilité EFFECTIVE du candidat À LA DATE dispoDebut (audit 2026-09-28, décision
@@ -1006,14 +1011,15 @@ async function trouverInscriptionCompleteParDossierId(bd, entiteId, dossierId) {
       'candidats.situation_familiale as situationFamiliale',
       'candidats.email',
       'candidats.date_creation as dateInscription',
+      'dossiers.rang_homonyme as rangHomonyme',
       // « Êtes-vous étudiant ? » (migration 074) : true/false, ou null pour un dossier antérieur.
       'dossiers.est_etudiant as estEtudiant',
     )
     .first();
   if (!candidat) return undefined;
 
-  // Tous les blocs déjà enregistrés pour ce dossier (coordonnees/disponibilites/mutuelle/
-  // consentement_rgpd — voir dossierService.inscrireCandidat) : pas de filtre bloc_code, cette
+  // Tous les blocs déjà enregistrés pour ce dossier (coordonnees/disponibilites/mutuelle,
+  // et consentement_rgpd sur les dossiers antérieurs à la notice RGPD — voir dossierService.inscrireCandidat) : pas de filtre bloc_code, cette
   // vue est volontairement exhaustive, contrairement à trouverCoordonneesCandidat (un seul bloc).
   const blocs = await bd('dossier_donnees_formulaire').where({ dossier_id: dossierId }).select('bloc_code', 'donnees');
 
@@ -1049,16 +1055,13 @@ function enregistrerSignatureCharte(trx, { candidatId, charteId, signatureImage 
   });
 }
 
-// Lignes de l'export des consentements RGPD pour des dossiers donnés (entité vérifiée), du plus récent au plus
-// ancien. Ne lit du bloc que le choix, la date de signature et la PRÉSENCE de l'image (booléen calculé en base) :
-// ni l'image ni le NIR ne sortent de la requête.
-function listerConsentementsRgpdParIds(bd, entiteId, dossierIds) {
+// Lignes de l'export du vivier pour des dossiers donnés (entité vérifiée), du plus récent au plus ancien : dernier
+// choix du candidat (accord, horodatage, version de la notice, origine). Ni NIR ni image ne sortent de la requête.
+function listerVivierParIds(bd, entiteId, dossierIds) {
   return bd('dossiers')
     .join('candidats', 'candidats.id', 'dossiers.candidat_id')
     .join('statuts', 'statuts.id', 'dossiers.statut_id')
-    .leftJoin('dossier_donnees_formulaire as bloc_consentement', function jointureConsentement() {
-      this.on('bloc_consentement.dossier_id', '=', 'dossiers.id').andOn('bloc_consentement.bloc_code', '=', bd.raw('?', ['consentement_rgpd']));
-    })
+    .joinRaw(vivierRepository.JOINTURE_DERNIER_CHOIX)
     .leftJoin('dossier_donnees_formulaire as bloc_disponibilites', function jointureDisponibilites() {
       this.on('bloc_disponibilites.dossier_id', '=', 'dossiers.id').andOn('bloc_disponibilites.bloc_code', '=', bd.raw('?', ['disponibilites']));
     })
@@ -1070,9 +1073,10 @@ function listerConsentementsRgpdParIds(bd, entiteId, dossierIds) {
       'candidats.nom as candidat_nom',
       'candidats.prenom as candidat_prenom',
       'statuts.libelle as statut_libelle',
-      bd.raw("bloc_consentement.donnees->>'consentementDiffusion' as consentement_rgpd"),
-      bd.raw("bloc_consentement.donnees->>'dateSignature' as date_signature"),
-      bd.raw("coalesce(length(bloc_consentement.donnees->>'signatureImage'), 0) > 0 as signature_presente"),
+      'vivier.accepte as vivier_accepte',
+      'vivier.horodatage as vivier_horodatage',
+      'vivier.version_notice as vivier_version_notice',
+      'vivier.source as vivier_source',
       bd.raw("coalesce(bloc_disponibilites.donnees->'posteHotel', '[]'::jsonb) as postes_hotel"),
       bd.raw("coalesce(bloc_disponibilites.donnees->'posteBureau', '[]'::jsonb) as postes_bureau"),
     )
@@ -1083,7 +1087,7 @@ function listerConsentementsRgpdParIds(bd, entiteId, dossierIds) {
 }
 
 module.exports = {
-  listerConsentementsRgpdParIds,
+  listerVivierParIds,
   insererCandidat,
   trouverCandidatParNirHash,
   trouverCandidatParEmail,

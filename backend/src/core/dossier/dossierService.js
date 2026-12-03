@@ -1,10 +1,15 @@
 const { z } = require('zod');
-const { obtenirKnex } = require('../../db/knex');
+// Appel par `db.obtenirKnex()` (pas déstructuré) : les tests le remplacent sans ouvrir de connexion à la base.
+const db = require('../../db/knex');
 const { chiffrer, hasherNirPourUnicite } = require('../securite/nirCipher');
 const dossierRepository = require('./dossierRepository');
 const blacklistService = require('./blacklistService');
+const homonymes = require('./homonymes');
 const rendezvousRepository = require('../rendezvous/rendezvousRepository');
 const workflowRepository = require('../workflow/workflowRepository');
+const vivierRepository = require('../vivier/vivierRepository');
+const vivierService = require('../vivier/vivierService');
+const { NOTICE_RGPD_VERSION, SOURCES_VIVIER } = require('../vivier/noticeRgpd');
 const { TYPES_POSTE, POSTES_BUREAU, POSTES_HOTEL } = require('./postesConstantes');
 
 // Codes des contraintes UNIQUE posées par la migration 032_ajout_email_nir_hash_candidats —
@@ -52,7 +57,6 @@ const COMMENT_CONNU = ['bouche_a_oreille', 'internet', 'cooptation', 'autre'];
 // des deux schémas ci-dessous).
 const EXPERIENCE = ['aucune', 'plus_6_mois', 'plus_2_ans', 'plus_5_ans'];
 const OUI_NON = ['oui', 'non'];
-const CHOIX_DIFFUSION = ['autorise', 'refuse'];
 
 // Insensible aux accents en plus de la casse : un candidat qui
 // recopie "lu et approuve" au clavier tactile, sans accent, doit être accepté au même titre que
@@ -130,8 +134,12 @@ const donneesInscriptionSchema = z
     cas3MutuelleIndividuelle: z.enum(OUI_NON),
     cas4MutuelleCollective: z.enum(OUI_NON),
     certificationAucuneDispense: z.boolean().default(false),
-    consentementDiffusion: z.enum(CHOIX_DIFFUSION),
-    signatureImage: z.string().optional().default(''),
+    // Case facultative de la notice RGPD (conservation du profil six mois) : cochée ou non, l'inscription passe.
+    vivierAccepte: z.boolean(),
+    // Version de la notice affichée : une tablette restée sur un ancien texte doit recharger la page.
+    versionNotice: z.literal(NOTICE_RGPD_VERSION, {
+      message: "La notice d'information a changé : merci de recharger la page avant de valider l'inscription.",
+    }),
     charteMention: z.string().trim(),
     charteSignatureImage: z.string().min(1, 'La signature électronique est obligatoire'),
   })
@@ -232,11 +240,6 @@ const donneesInscriptionSchema = z
       path: ['certificationAucuneDispense'],
     },
   )
-  // La signature n'est demandée/obligatoire que si le candidat autorise la diffusion
-  .refine((donnees) => donnees.consentementDiffusion !== 'autorise' || donnees.signatureImage !== '', {
-    message: 'La signature électronique est obligatoire',
-    path: ['signatureImage'],
-  })
   // La mention recopiée doit correspondre à « Lu et Approuvé » aux espaces superflus, à la casse
   // et aux accents près (voir normaliserMentionCharte plus haut) — même correctif que
   // BlocCharte.schema.js côté front.
@@ -266,7 +269,7 @@ async function inscrireCandidat(entite, donneesBrutes) {
     // stocké ni comparé en clair.
     nirHash = await hasherNirPourUnicite(nirSansEspaces);
   }
-  const bd = await obtenirKnex();
+  const bd = await db.obtenirKnex();
   return bd.transaction(async (trx) => {
     // Vérification préalable (message clair, cas normal) — la contrainte UNIQUE en base reste
     // le filet de sécurité contre une course entre deux inscriptions concurrentes (voir plus bas).
@@ -329,6 +332,12 @@ async function inscrireCandidat(entite, donneesBrutes) {
       entiteId: entite.id,
       statutId: statutInitial.id,
       estEtudiant: donnees.estEtudiant,
+      rangHomonyme: await homonymes.calculerRangHomonyme(trx, {
+        entiteId: entite.id,
+        candidatId,
+        nom: donnees.nom,
+        prenom: donnees.prenom,
+      }),
     });
 
     await dossierRepository.enregistrerDonneesBloc(trx, {
@@ -379,17 +388,12 @@ async function inscrireCandidat(entite, donneesBrutes) {
       },
     });
 
-    // L'horodatage de la signature est celui du serveur au moment de l'enregistrement — jamais
-    // un timestamp envoyé par le client (même principe que les signatures de charte, voir
-    // architecture-technique.md §1.7).
-    await dossierRepository.enregistrerDonneesBloc(trx, {
-      dossierId,
-      blocCode: 'consentement_rgpd',
-      donnees: {
-        consentementDiffusion: donnees.consentementDiffusion,
-        signatureImage: donnees.consentementDiffusion === 'autorise' ? donnees.signatureImage : null,
-        dateSignature: donnees.consentementDiffusion === 'autorise' ? new Date().toISOString() : null,
-      },
+    // Choix sur la case vivier, coché ou non : la preuve porte aussi sur un refus. Horodatage fixé par la base.
+    await vivierRepository.enregistrerChoix(trx, {
+      candidatId,
+      accepte: donnees.vivierAccepte,
+      versionNotice: donnees.versionNotice,
+      source: SOURCES_VIVIER.FORMULAIRE_INSCRIPTION,
     });
 
     // Signature de la charte : stockée dans chartes/signatures_charte, pas dans
@@ -455,7 +459,7 @@ async function inscrireCandidat(entite, donneesBrutes) {
 // conflit, voir CLAUDE.md/RGPD). Une valeur qui ne respecte pas encore le format attendu n'est
 // pas considérée en conflit : la validation de format reste du ressort des schémas front/zod.
 async function verifierDisponibilite(entite, champ, valeurBrute) {
-  const bd = await obtenirKnex();
+  const bd = await db.obtenirKnex();
 
   if (champ === 'nir') {
     if (!NIR_REGEX.test(valeurBrute.trim())) {
@@ -483,7 +487,7 @@ async function rechercherCandidats(entite, texte, { typePoste = null } = {}) {
   const valeur = texte.trim();
   if (valeur.length < 2) return [];
 
-  const bd = await obtenirKnex();
+  const bd = await db.obtenirKnex();
   return dossierRepository.rechercherCandidatsParNom(bd, entite.id, valeur, 8, typePoste);
 }
 
@@ -543,9 +547,9 @@ function calculerDisponibiliteEffective(donneesDeclarees, correction) {
 // voir dossiers.routes.js) : optionnel, filtrage SERVEUR (voir dossierRepository.listerDossiers)
 // — sert de date ponctuelle ("qui est disponible à cette date"), pas de borne basse d'une plage
 // ouverte.
-async function listerDossiers(entite, { statutCode, dispoDebut, perimetre = null, avecConsentementRgpd = false } = {}) {
-  const bd = await obtenirKnex();
-  const dossiers = await dossierRepository.listerDossiers(bd, entite.id, { statutCode, dispoDebut, perimetre, avecConsentementRgpd });
+async function listerDossiers(entite, { statutCode, dispoDebut, perimetre = null, avecVivier = false } = {}) {
+  const bd = await db.obtenirKnex();
+  const dossiers = await dossierRepository.listerDossiers(bd, entite.id, { statutCode, dispoDebut, perimetre, avecVivier });
   return dossiers.map(
     ({
       donnees_disponibilites,
@@ -616,7 +620,7 @@ async function listerDossiers(entite, { statutCode, dispoDebut, perimetre = null
 // "Suivi des formations" — postesBureau/postesHotel extraits ici, même patron
 // que listerDossiers ci-dessus.
 async function listerSuiviFormation(entite) {
-  const bd = await obtenirKnex();
+  const bd = await db.obtenirKnex();
   const dossiers = await dossierRepository.listerSuiviFormation(bd, entite.id);
   return dossiers.map(({ donnees_disponibilites, donnees_coordonnees, ...reste }) => ({
     ...reste,
@@ -679,7 +683,7 @@ function construireHistoriqueFormation(lignes) {
 // produites automatiquement par les transitions de "Suivi des formations" (SuiviFormation.jsx),
 // jamais saisies directement ici.
 async function listerHistoriqueFormation(entite, dossierId) {
-  const bd = await obtenirKnex();
+  const bd = await db.obtenirKnex();
   const dossier = await dossierRepository.trouverDossierParId(bd, entite.id, dossierId);
   if (!dossier) {
     throw new Error(`Dossier "${dossierId}" introuvable pour l'entité « ${entite.code} ».`);
@@ -698,7 +702,7 @@ async function listerHistoriqueFormation(entite, dossierId) {
 // VerificationPieces.jsx pour transmettre les postes déclarés du dossier à la sélection de
 // poste(s) testé(s) de ModalePlanificationTest.jsx (via CaptureTablette.jsx).
 async function obtenirDossier(entite, dossierId) {
-  const bd = await obtenirKnex();
+  const bd = await db.obtenirKnex();
   const dossier = await dossierRepository.trouverDossierAvecStatutParId(bd, entite.id, dossierId);
   if (!dossier) return dossier;
   const { donnees_disponibilites, statut_force, piece_identite_a_completer, rib_a_completer, ...reste } = dossier;
@@ -740,14 +744,14 @@ async function obtenirDossier(entite, dossierId) {
 }
 
 async function listerStatuts(entite) {
-  const bd = await obtenirKnex();
+  const bd = await db.obtenirKnex();
   return dossierRepository.listerStatuts(bd, entite.id);
 }
 
 // Actions groupées "Dossiers candidats" — voir dossierRepository.
 // listerResumesParIds pour le choix de cette requête légère plutôt que listerDossiersParIds.
 async function listerResumesParIds(entite, dossierIds) {
-  const bd = await obtenirKnex();
+  const bd = await db.obtenirKnex();
   return dossierRepository.listerResumesParIds(bd, entite.id, dossierIds);
 }
 
@@ -757,7 +761,7 @@ async function listerResumesParIds(entite, dossierIds) {
 // entité active a normalement déjà au moins une création de dossier) plutôt qu'une date arbitraire
 // : au front de traiter "jamais rien" comme "rien de nouveau à charger", pas comme une vraie date.
 async function obtenirDerniereModification(entite) {
-  const bd = await obtenirKnex();
+  const bd = await db.obtenirKnex();
   const { derniereModification } = await dossierRepository.obtenirDerniereModification(bd, entite.id);
   return derniereModification;
 }
@@ -766,8 +770,10 @@ async function obtenirDerniereModification(entite) {
 // Relances.jsx) — undefined si le dossier n'existe pas pour cette entité, à la route d'appel de
 // traduire ça en 404 (même contrat que obtenirDossier ci-dessus).
 async function obtenirInscriptionComplete(entite, dossierId) {
-  const bd = await obtenirKnex();
-  return dossierRepository.trouverInscriptionCompleteParDossierId(bd, entite.id, dossierId);
+  const bd = await db.obtenirKnex();
+  const inscription = await dossierRepository.trouverInscriptionCompleteParDossierId(bd, entite.id, dossierId);
+  if (!inscription) return undefined;
+  return { ...inscription, vivier: await vivierService.obtenirChoixVivier(entite, dossierId) };
 }
 
 // Schéma du bouton "Modifier" (InformationsInscription.jsx, correction d'une erreur de saisie de
@@ -775,7 +781,7 @@ async function obtenirInscriptionComplete(entite, dossierId) {
 // donneesInscriptionSchema plutôt que factorisé avec lui (voir CLAUDE.md, conventions du projet :
 // duplication déjà la norme ailleurs dans ce fichier/ces pages plutôt qu'une abstraction
 // partagée) : donneesInscriptionSchema est un chemin sensible (chiffrement NIR, signature légale
-// de charte, consentement RGPD horodaté) qu'on préfère ne jamais toucher pour les besoins d'un
+// de charte, choix vivier horodaté) qu'on préfère ne jamais toucher pour les besoins d'un
 // écran d'édition annexe — un refactor commun aurait fait courir un risque de régression sur
 // l'inscription elle-même pour un gain de lisibilité marginal ici.
 //
@@ -783,8 +789,8 @@ async function obtenirInscriptionComplete(entite, dossierId) {
 // - nir : jamais exposé après inscription (CLAUDE.md, Contraintes RGPD — déchiffrement serveur
 //   réservé aux usages qui en ont explicitement besoin, la correction d'état civil n'en fait pas
 //   partie) ; une erreur de NIR nécessite une procédure à part, hors périmètre de ce bouton.
-// - consentementDiffusion/signatureImage/charteMention/charteSignatureImage : preuve légale
-//   horodatée au moment de l'inscription (voir enregistrerSignatureCharte) — un bouton "Modifier"
+// - vivierAccepte/charteMention/charteSignatureImage : preuve légale
+//   horodatée au moment de l'inscription (le retrait du vivier a sa propre route) (voir enregistrerSignatureCharte) — un bouton "Modifier"
 //   générique ne doit jamais pouvoir la réécrire après coup.
 // Mêmes règles de validation (formats + contraintes croisées) que donneesInscriptionSchema sur
 // les champs qu'elle couvre bel et bien, revalidées ici à l'identique.
@@ -927,7 +933,7 @@ const modificationInscriptionSchema = z
 async function modifierInscription(entite, dossierId, donneesBrutes) {
   const donnees = modificationInscriptionSchema.parse(donneesBrutes);
 
-  const bd = await obtenirKnex();
+  const bd = await db.obtenirKnex();
   return bd.transaction(async (trx) => {
     const dossier = await dossierRepository.trouverDossierParId(trx, entite.id, dossierId);
     if (!dossier) return undefined;

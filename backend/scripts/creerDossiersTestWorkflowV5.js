@@ -1,7 +1,7 @@
 // Crée 10 dossiers candidats de test en appelant le VRAI endpoint public d'inscription
 // (POST /api/candidats, voir candidats.routes.js) — exactement le flux emprunté par le
 // formulaire tablette, pas une insertion directe en base : candidat + dossier + tous les blocs
-// (coordonnées/disponibilités/mutuelle/consentement RGPD) + signature de charte sont créés
+// (coordonnées/disponibilités/mutuelle) + choix vivier + signature de charte sont créés
 // via dossierService.inscrireCandidat, statut initial "nouveau" (Inscrit) résolu dynamiquement
 // (workflowRepository, pas codé en dur ici — voir Modularité, CLAUDE.md).
 // Utile pour valider manuellement le workflow v5 (Inscrit → En attente de pièces → Test non
@@ -13,6 +13,8 @@
 //
 // Usage : node scripts/creerDossiersTestWorkflowV5.js [urlBase]
 // urlBase par défaut : http://localhost:3001
+
+const { NOTICE_RGPD_VERSION } = require('../src/core/vivier/noticeRgpd');
 
 const urlBase = process.argv[2] || 'http://localhost:3001';
 
@@ -98,8 +100,8 @@ function construirePayload(candidat, index) {
     cas3MutuelleIndividuelle: 'non',
     cas4MutuelleCollective: 'non',
     certificationAucuneDispense: true,
-    consentementDiffusion: 'refuse',
-    signatureImage: '',
+    vivierAccepte: false,
+    versionNotice: NOTICE_RGPD_VERSION,
     charteMention: 'Lu et Approuvé',
     charteSignatureImage: SIGNATURE_FACTICE,
   };

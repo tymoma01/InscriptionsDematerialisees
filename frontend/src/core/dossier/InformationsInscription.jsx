@@ -25,7 +25,6 @@ import {
   EXPERIENCE,
   SITUATIONS_FAMILIALES,
   LIBELLES_SITUATION_FAMILIALE,
-  LIBELLES_CONSENTEMENT_DIFFUSION,
   LIBELLE_PIECE_ORPHELINE,
   libelle,
   libelleListe,
@@ -45,6 +44,8 @@ import {
 } from './elementsInformationsInscription';
 import { useTypesPieces } from '../pieceJustificative/useTypesPieces';
 import { ordonnerPiecesRecues } from '../pieceJustificative/ordrePiecesRecues';
+import SectionVivier from './SectionVivier';
+import { nomAvecRangHomonyme } from './nomHomonyme';
 import './InformationsInscription.css';
 
 // Section repliable "Informations d'inscription complètes" de la fiche dossier candidat
@@ -67,12 +68,12 @@ import './InformationsInscription.css';
 // contrairement au comportement précédent sur autreLanguePrecision/commentConnuPrecision/
 // dateSignature). Le mode édition (voir demarrerEdition/Champ ci-dessous), lui, garde son ancienne
 // présentation en groupes empilés simples — aucune demande de refonte sur ce mode, plus rare et
-// plus fonctionnel que visuel ; seules Consentement RGPD et Pièces jointes restent hors édition
+// plus fonctionnel que visuel ; seules Protection des données et Pièces jointes restent hors édition
 // dans les deux cas (jamais éditables, voir leur commentaire plus bas).
 //
 // Bouton "Modifier" (2026-08-18, CLAUDE.md) : bascule Informations personnelles/Coordonnées/
 // Situation professionnelle/Mutuelle en formulaire, visible uniquement Admin/Accueil-Coordination
-// (voir modificationInscription) — Consentement RGPD, Pièces jointes et Photo d'identité
+// (voir modificationInscription) — Protection des données, Pièces jointes et Photo d'identité
 // restent toujours en lecture seule ici (preuve légale horodatée pour le premier, gérées par leurs
 // propres écrans/actions pour les deux autres, voir dossierService.modifierInscription côté back
 // pour le détail de ce qui est volontairement exclu du schéma de modification).
@@ -232,7 +233,18 @@ export default function InformationsInscription({ dossierId, lectureSeule = fals
   const coordonnees = inscription?.blocs?.coordonnees ?? {};
   const disponibilites = inscription?.blocs?.disponibilites ?? {};
   const mutuelle = inscription?.blocs?.mutuelle ?? {};
-  const consentementRgpd = inscription?.blocs?.consentement_rgpd ?? {};
+  // Choix de l'ancien formulaire, présent seulement sur les dossiers antérieurs à la notice RGPD.
+  const ancienChoixRgpd = inscription?.blocs?.consentement_rgpd ?? {};
+  const peutRetirerVivier = !lectureSeule && peut(utilisateur, 'vivierRetrait');
+  const sectionVivier = (
+    <SectionVivier
+      dossierId={dossierId}
+      vivier={inscription?.vivier}
+      ancienChoix={ancienChoixRgpd}
+      peutRetirer={peutRetirerVivier}
+      onRetire={({ vivier }) => setInscription((precedente) => ({ ...precedente, vivier }))}
+    />
+  );
   const postesRecherches = [...(disponibilites.posteBureau ?? []), ...(disponibilites.posteHotel ?? [])];
 
   // Reconstitue un brouillon plat à partir des données actuellement affichées — un champ que le
@@ -343,7 +355,8 @@ export default function InformationsInscription({ dossierId, lectureSeule = fals
     setErreursChamps({});
     try {
       const inscriptionMiseAJour = await modifierInscription(dossierId, brouillon);
-      setInscription(inscriptionMiseAJour);
+      // La réponse de la modification ne porte pas le choix vivier, qu'elle ne touche pas.
+      setInscription((precedente) => ({ ...inscriptionMiseAJour, vivier: precedente?.vivier }));
       setEdition(false);
       setBrouillon(null);
       typePostePrecedentRef.current = null;
@@ -458,7 +471,7 @@ export default function InformationsInscription({ dossierId, lectureSeule = fals
 
                         <div className="informations-inscription__identite-details">
                           <p className="informations-inscription__identite-nom">
-                            {candidat.prenom} {candidat.nom}
+                            {candidat.prenom} {nomAvecRangHomonyme(candidat.nom, candidat.rangHomonyme)}
                           </p>
                           <p className="informations-inscription__identite-ligne">
                             {libelle(LIBELLES_CIVILITE, candidat.civilite)} · Né(e) le {formaterDate(candidat.dateNaissance)} à{' '}
@@ -582,18 +595,7 @@ export default function InformationsInscription({ dossierId, lectureSeule = fals
 
                     <hr className="informations-inscription__separateur" />
 
-                    <h4 className="informations-inscription__sous-titre">Consentement RGPD</h4>
-                    <div className="informations-inscription__grille-deux">
-                      <div className="informations-inscription__ligne">
-                        <span className="informations-inscription__libelle">Autorisation de diffusion des données</span>
-                        <BadgePositifNeutre
-                          positif={consentementRgpd.consentementDiffusion === 'autorise'}
-                          libellePositif="Autorisée"
-                          libelleNeutre="Refusée"
-                        />
-                      </div>
-                      <Ligne libelle="Signé le" valeur={formaterDate(consentementRgpd.dateSignature)} />
-                    </div>
+                    {sectionVivier}
                   </div>
                 </>
               ) : (
@@ -912,14 +914,7 @@ export default function InformationsInscription({ dossierId, lectureSeule = fals
                     </Champ>
                   </div>
 
-                  <div className="informations-inscription__groupe">
-                    <h3>Consentement RGPD</h3>
-                    <Ligne
-                      libelle="Autorisation de diffusion des données"
-                      valeur={libelle(LIBELLES_CONSENTEMENT_DIFFUSION, consentementRgpd.consentementDiffusion)}
-                    />
-                    <Ligne libelle="Signé le" valeur={formaterDate(consentementRgpd.dateSignature)} />
-                  </div>
+                  <div className="informations-inscription__groupe">{sectionVivier}</div>
                 </>
               )}
 

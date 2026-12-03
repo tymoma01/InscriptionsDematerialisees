@@ -75,7 +75,7 @@ HTTPS recommandé même en usage intranet local (reverse proxy avec certificat, 
    - Coordonnées (adresse, téléphone, email, contact d'urgence)
    - Situation professionnelle (n° France Travail, disponibilités, langues, poste, CV)
    - Provenance et préférence (comment connu, poste souhaité : bureau ou hôtel)
-   - Consentements RGPD + **signature électronique** — c'est à cette étape précise que le candidat accepte explicitement le stockage du NIR et des autres données sensibles (voir section dédiée "Signature électronique de la charte" ci-dessous)
+   - Notice d'information RGPD + case facultative « vivier » (bloc `consentement_rgpd`, code conservé), puis **signature électronique de la charte** (bloc `charte`) — l'inscription ne dépend d'aucun consentement, voir « Notice RGPD et vivier » ci-dessous
 3. **Prise de pièces justificatives par l'accueil** — après la signature, la personne de l'accueil prend en photo (via la tablette) : pièce d'identité, carte vitale/NIR, RIB, justificatif de domicile
 4. **Questions de vérification** — quelques questions posées par l'accueil pour valider l'expérience/le profil déclaré
 5. **Back-office recruteur** — filtres, indicateur de complétude, demande de complément, commentaires
@@ -107,7 +107,7 @@ Cette machine à états est définie en configuration, pas en dur (voir section 
 
 ## Signature électronique de la charte — décision technique (2026-07-16)
 
-Au bloc 5 du formulaire d'inscription (Consentements RGPD + signature), le candidat doit :
+À l'étape charte du formulaire d'inscription, le candidat doit :
 1. Faire défiler l'intégralité du texte de la charte avant que le bouton de signature ne soit activable (scroll-gate)
 2. Signer au doigt sur la tablette (capture via canvas)
 
@@ -169,12 +169,20 @@ CREATE TABLE signatures_charte (
 
 ## Contraintes RGPD (structurantes)
 
+**À faire avant la mise en production (dans cet ordre de priorité) :**
+1. **Purge RGPD** : job quotidien (8h30, `jobs/purgeRgpdCron.js`, règles dans `core/purge/purgeRepository.js` et durées dans `core/purge/purgeService.js`), **en simulation tant que `PURGE_RGPD_REELLE=true` n'est pas posé** sur le Container App ; essai manuel : `node scripts/executerPurgeRgpd.js` (`--reel` pour supprimer). Ne vise que les candidats dont tous les dossiers sont écartés (Invalidé, Formation non validée, Refus définitif : `STATUTS_ECARTES`, `purgeRepository.js`) ou recrutés ; une candidature en cours n'est jamais purgée, mais un dossier « Inscrit », « En attente de pièces », « Test non planifié » ou « Test non réalisé » sans activité depuis 6 mois passe d'abord en « Invalidé » (même job, `STATUTS_ABANDONNABLES`, changement de statut direct sans notification), puis suit la règle des non retenus. Durées de la notice : sans accord vivier 1 mois après le dernier contact, avec accord 6 mois, refus définitif 1 mois (vivier ou non), recruté 10 ans après la validation de sa dernière DPAE (DPAE, Pégase et notifications supprimées avec lui ; embauché sans DPAE validée : jamais purgé), preuve des choix vivier 2 ans après le choix (`preuves_vivier_archivees`, migration 107), événements Outlook des rendez-vous 1 an après le rendez-vous (`evenements_outlook_a_supprimer`, migration 109, pour ceux des candidats déjà purgés). Fichiers OneDrive puis dossier OneDrive (s'il est vide) supprimés avant la base. Homonymes du même mois : `dossiers.rang_homonyme` (migration 108, `core/dossier/homonymes.js`), un « - » par rang sur le nom, dans le dossier OneDrive et le back-office (liste et fiche).
+2. Vérifier le DPA Neon (voir Stack technique).
+3. Faire valider par l'avocat la collecte obligatoire du NIR, de la pièce d'identité, de la carte vitale et du RIB **dès l'inscription** (décision du 2026-12-03 : pas d'allers-retours possibles avec les candidats). Base retenue dans la notice : mesures précontractuelles et préparation d'une obligation légale (art. 6.1.b et 6.1.c) — mise à disposition rapide, DPAE avant la prise de poste, et vérification de l'identité avant d'engager tests et formation. Pas de consentement : la case vivier ne conditionne rien.
+
 Le dossier contient des données sensibles : numéro de sécurité sociale (NIR), pièce d'identité, RIB.
 
-- Le NIR est saisi directement par le candidat dans le formulaire ; le consentement à son stockage est recueilli explicitement au moment de la signature électronique (pas de consentement implicite)
-- Consentement explicite du candidat à chaque étape sensible
+**Notice RGPD et vivier (avis de l'avocat, décembre 2026)** :
+- Le traitement de la candidature repose sur les mesures précontractuelles (art. 6.1.b) et les obligations légales (art. 6.1.c, formalités d'embauche), **pas sur le consentement**. L'ancien bloc « J'autorise / Je n'autorise pas » + signature a été supprimé ; ses données restent en lecture seule sur les anciens dossiers (`dossier_donnees_formulaire`, bloc `consentement_rgpd`) et **ne valent pas accord vivier**.
+- Le formulaire affiche une notice d'information (art. 13) courte, la notice complète dépliable, et **une seule case facultative décochée par défaut** : conservation du profil six mois (vivier, art. 6.1.a). Notice complète publique sur `/confidentialite`.
+- Choix enregistré dans `consentements_vivier` (migration 106) : historique en ajout seul (trigger qui refuse UPDATE, DELETE autorisé pour la purge et l'effacement), horodatage fixé par la base, version de la notice (`NOTICE_RGPD_VERSION`, back `core/vivier/noticeRgpd.js` et front `core/referentiels/noticeRgpd.js`, à changer ensemble à chaque modification du texte ; le serveur refuse une autre version). Le dernier enregistrement fait foi ; aucun = hors vivier.
+- Retrait à tout moment depuis la fiche dossier (permission `vivierRetrait`) : nouvelle ligne `accepte = false`, source `retrait_candidat`. Filtre et export Excel « Vivier » : permission `vivierDossiers` (Admin, RH).
+- Ne plus employer « diffuser » / « diffusion » pour les données candidats : elles sont **communiquées** aux collaborateurs habilités et, si nécessaire, aux entreprises clientes intéressées (test `frontend/src/core/rgpd/sansDiffusion.test.js` ; seule exception, la charte).
 - Droit de modification et de suppression des données
-- Conservation limitée à 1 an pour les candidats non retenus
 - Base de données hébergée sur **Neon (PostgreSQL managé, région eu-central-1 Francfort)** ; documents stockés sur **Azure OneDrive/SharePoint** — DPA Neon **à vérifier avant mise en production** (résidence UE déjà confirmée), pour ces catégories de données sensibles (NIR, pièce d'identité, RIB)
 - **Architecture de stockage des données sensibles — figée le 2026-07-16** (détails techniques : `docs/architecture-technique.md` §1.7) :
   - **NIR** : reste dans Neon, mais jamais en clair — chiffrement applicatif **AES-256-GCM** avant écriture en base, clé dans **Azure Key Vault** (jamais dans le code ni en variable d'environnement en clair), déchiffrement à la volée côté serveur uniquement (jamais côté client), implémenté en couche réutilisable (`nirCipher.js`), pas ad hoc à chaque usage.

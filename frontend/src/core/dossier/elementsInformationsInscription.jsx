@@ -75,7 +75,6 @@ export const SITUATIONS_FAMILIALES = [
 export const LIBELLES_SITUATION_FAMILIALE = Object.fromEntries(
   SITUATIONS_FAMILIALES.map((situation) => [situation.code, situation.libelle]),
 );
-export const LIBELLES_CONSENTEMENT_DIFFUSION = { autorise: 'Autorisée', refuse: 'Refusée' };
 // "En attente"/"Validée"/"Rejetée" retirés (audit 2026-08-19, même correctif que Validation.jsx) :
 // pieces_justificatives.statut_verification n'est modifiable par aucun écran de l'app (le PATCH
 // correspondant existe côté back mais n'est appelé nulle part côté front) — ce badge restait donc

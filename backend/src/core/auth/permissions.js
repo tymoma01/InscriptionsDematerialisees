@@ -49,8 +49,10 @@ const PERMISSIONS = {
   ajoutNotesDossier: [...ACCUEIL, ADMIN, RH, FORMATEUR, INSPECTEUR],
   lectureNotesDossier: [...ACCUEIL, ADMIN, RH, FORMATEUR, INSPECTEUR, INSPECTEUR_HOTELLERIE],
 
-  // Consentement RGPD des dossiers (filtre, compteurs et export Excel de « Dossiers candidats ») : jamais les autres rôles.
-  consentementsRgpd: [ADMIN, RH],
+  // Vivier (filtre, compteurs et export Excel de « Dossiers candidats ») : jamais les autres rôles.
+  vivierDossiers: [ADMIN, RH],
+  // Retrait de l'accord vivier à la demande du candidat (fiche dossier) : l'accueil reçoit ces demandes.
+  vivierRetrait: [...ACCUEIL, ADMIN, RH],
 
   // --- Pièces justificatives ---
   gestionPieces: [...ACCUEIL, ADMIN],

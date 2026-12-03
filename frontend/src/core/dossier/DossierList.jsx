@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import StatutBadge from '../workflow/StatutBadge';
 import IndicateurDefilementHorizontal from '../backOffice/IndicateurDefilementHorizontal';
+import { nomAvecRangHomonyme } from './nomHomonyme';
 import './DossierList.css';
 
 // Bascule dynamique de l'infobulle "Statut" au-dessus/en dessous du badge (audit 2026-09-14,
@@ -337,7 +338,7 @@ export default function DossierList({
                 })()}
               </td>
               <td className="dossier-list__colonne-figee">
-                {dossier.candidat_prenom} {dossier.candidat_nom}
+                {dossier.candidat_prenom} {nomAvecRangHomonyme(dossier.candidat_nom, dossier.rang_homonyme)}
               </td>
               <td>{dossier.candidat_code_postal || '-'}</td>
               <td>{dossier.candidat_telephone}</td>

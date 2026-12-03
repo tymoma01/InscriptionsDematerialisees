@@ -58,4 +58,7 @@ module.exports = {
     process.env.ACTIVER_CRONS_INTERNES != null
       ? process.env.ACTIVER_CRONS_INTERNES === 'true'
       : (process.env.NODE_ENV ?? 'development') !== 'production',
+  // Purge RGPD (core/purge/purgeService.js) : sans `true`, le job quotidien ne supprime rien et se contente de
+  // compter les candidats éligibles. Une suppression est irréversible : elle s'active explicitement.
+  PURGE_RGPD_REELLE: process.env.PURGE_RGPD_REELLE === 'true',
 };

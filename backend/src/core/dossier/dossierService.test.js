@@ -3,24 +3,12 @@ const assert = require('node:assert/strict');
 
 const db = require('../../db/knex');
 const dossierRepository = require('./dossierRepository');
+const homonymes = require('./homonymes');
 const workflowRepository = require('../workflow/workflowRepository');
 const rendezvousRepository = require('../rendezvous/rendezvousRepository');
 const dossierService = require('./dossierService');
-
-// inscrireCandidat appelle `bd.transaction(...)` : `obtenirKnex` étant déstructuré dans
-// dossierService.js (`const { obtenirKnex } = require(...)`), le mocker sur `db` ci-dessous
-// (comme le fait déjà mockerBase pour les tests listerHistoriqueFormation, qui eux ne passent
-// jamais par `.transaction()`) ne l'atteint pas : dossierService continue d'appeler la VRAIE
-// implémentation, qui ouvre un pool de connexions Neon réel (dev, voir db/config.js). Sans
-// fermeture explicite, ce pool garde le process node --test vivant indéfiniment après la fin des
-// tests ("Promise resolution is still pending..."). `db.obtenirKnex()` ici récupère la même
-// instance déjà mise en cache (promesseInstance, voir db/knex.js) — pas une nouvelle connexion.
-test.after(async () => {
-  const instance = await db.obtenirKnex();
-  if (instance && typeof instance.destroy === 'function') {
-    await instance.destroy();
-  }
-});
+const vivierRepository = require('../vivier/vivierRepository');
+const { NOTICE_RGPD_VERSION } = require('../vivier/noticeRgpd');
 
 // Onglet "Formation" de la fiche dossier — construireHistoriqueFormation n'est
 // pas exportée (détail d'implémentation de listerHistoriqueFormation) : ces tests passent par la
@@ -182,7 +170,7 @@ test("listerHistoriqueFormation rejette un dossier introuvable pour l'entité (g
 // inscrireCandidat — NIR facultatif, email TOUJOURS obligatoire (décision utilisateur,
 // 2026-09-04, revenue sur une extension à tort appliquée à l'email dans un chantier précédent —
 // voir donneesInscriptionSchema.email plus haut). Payload minimal valide pour
-// donneesInscriptionSchema (typePoste 'bureau', pas d'expérience ni de diffusion, pour n'avoir à
+// donneesInscriptionSchema (typePoste 'bureau', pas d'expérience, case vivier décochée, pour n'avoir à
 // satisfaire aucun .refine() annexe qui ne concerne pas ce qui est testé ici) — `nir` absent par
 // défaut (facultatif), `email` toujours valide par défaut (obligatoire), chaque test ne
 // surchargeant que ce qui le concerne.
@@ -216,7 +204,8 @@ function payloadInscriptionValide(surcharges = {}) {
     cas2Ame: 'non',
     cas3MutuelleIndividuelle: 'non',
     cas4MutuelleCollective: 'non',
-    consentementDiffusion: 'refuse',
+    vivierAccepte: false,
+    versionNotice: NOTICE_RGPD_VERSION,
     charteMention: 'Lu et Approuvé',
     charteSignatureImage: 'data:image/png;base64,AAAA',
     ...surcharges,
@@ -231,9 +220,11 @@ function mockerRestantInscription(t) {
   t.mock.method(db, 'obtenirKnex', async () => ({ transaction: async (fn) => fn(TRX_MARQUEUR) }));
   t.mock.method(dossierRepository, 'trouverStatutInitial', async () => ({ id: 1 }));
   t.mock.method(dossierRepository, 'creerDossier', async () => 42);
+  t.mock.method(homonymes, 'calculerRangHomonyme', async () => 0);
   t.mock.method(dossierRepository, 'enregistrerDonneesBloc', async () => {});
   t.mock.method(dossierRepository, 'trouverCharteActive', async () => ({ id: 7 }));
   t.mock.method(dossierRepository, 'enregistrerSignatureCharte', async () => {});
+  t.mock.method(vivierRepository, 'enregistrerChoix', async () => {});
   t.mock.method(workflowRepository, 'trouverTransition', async () => null);
 }
 
@@ -617,8 +608,67 @@ test('inscrireCandidat : certification refusée si l’AME est « oui »', async
   assert.equal(insererMock.mock.callCount(), 0);
 });
 
+// Notice RGPD : l'inscription ne dépend d'aucun consentement. La case vivier, cochée ou non, est enregistrée dans
+// consentements_vivier (version de la notice, source), sans horodatage fourni par l'application.
+test('inscrireCandidat : soumis case vivier cochée ET décochée, choix enregistré avec la version de la notice', async (t) => {
+  for (const vivierAccepte of [true, false]) {
+    await t.test(String(vivierAccepte), async (st) => {
+      mockerRestantInscription(st);
+      st.mock.method(dossierRepository, 'trouverCandidatParEmail', async () => undefined);
+      st.mock.method(dossierRepository, 'insererCandidat', async () => 99);
+      const resultat = await dossierService.inscrireCandidat(ENTITE, payloadInscriptionValide({ nir: '', vivierAccepte }));
+      assert.deepEqual(resultat, { candidatId: 99, dossierId: 42 });
+      const appels = vivierRepository.enregistrerChoix.mock.calls;
+      assert.equal(appels.length, 1);
+      assert.equal(appels[0].arguments[0], TRX_MARQUEUR, 'dans la transaction de l’inscription');
+      assert.deepEqual(appels[0].arguments[1], {
+        candidatId: 99,
+        accepte: vivierAccepte,
+        versionNotice: NOTICE_RGPD_VERSION,
+        source: 'formulaire_inscription',
+      });
+    });
+  }
+});
+
+test('inscrireCandidat : un horodatage envoyé par le client est ignoré (fixé par la base)', async (t) => {
+  mockerRestantInscription(t);
+  t.mock.method(dossierRepository, 'trouverCandidatParEmail', async () => undefined);
+  t.mock.method(dossierRepository, 'insererCandidat', async () => 99);
+  await dossierService.inscrireCandidat(ENTITE, payloadInscriptionValide({ nir: '', vivierAccepte: true, horodatage: '2000-01-01T00:00:00Z' }));
+  const choix = vivierRepository.enregistrerChoix.mock.calls[0].arguments[1];
+  assert.equal('horodatage' in choix, false);
+});
+
+test('inscrireCandidat : plus de bloc « consentement_rgpd » écrit ni de signature exigée ; les anciens champs sont ignorés', async (t) => {
+  mockerRestantInscription(t);
+  t.mock.method(dossierRepository, 'trouverCandidatParEmail', async () => undefined);
+  t.mock.method(dossierRepository, 'insererCandidat', async () => 99);
+  // L'ancien « Je n'autorise pas » ne bloque plus rien, l'ancien « J'autorise » sans signature non plus.
+  for (const consentementDiffusion of ['refuse', 'autorise']) {
+    await dossierService.inscrireCandidat(ENTITE, payloadInscriptionValide({ nir: '', consentementDiffusion, signatureImage: '' }));
+  }
+  const blocs = dossierRepository.enregistrerDonneesBloc.mock.calls.map((appel) => appel.arguments[1].blocCode);
+  assert.equal(blocs.includes('consentement_rgpd'), false);
+  assert.equal(vivierRepository.enregistrerChoix.mock.calls.length, 2);
+});
+
+test('inscrireCandidat : choix vivier absent ou version de notice périmée -> refus, rien n’est écrit', async (t) => {
+  mockerRestantInscription(t);
+  t.mock.method(dossierRepository, 'trouverCandidatParEmail', async () => undefined);
+  const insererMock = t.mock.method(dossierRepository, 'insererCandidat', async () => 99);
+  const { vivierAccepte: _ignore, ...sansChoix } = payloadInscriptionValide({ nir: '' });
+  await assert.rejects(() => dossierService.inscrireCandidat(ENTITE, sansChoix));
+  await assert.rejects(
+    () => dossierService.inscrireCandidat(ENTITE, payloadInscriptionValide({ nir: '', versionNotice: '2020-01-v0' })),
+    (erreur) => erreur.issues?.some((i) => i.path[0] === 'versionNotice' && /recharger la page/.test(i.message)),
+  );
+  assert.equal(insererMock.mock.callCount(), 0);
+  assert.equal(vivierRepository.enregistrerChoix.mock.callCount(), 0);
+});
+
 function payloadModification(surcharges = {}) {
-  const { nir, estEtudiant, consentementDiffusion, charteMention, charteSignatureImage, ...reste } = payloadInscriptionValide();
+  const { nir, estEtudiant, vivierAccepte, versionNotice, charteMention, charteSignatureImage, ...reste } = payloadInscriptionValide();
   return { ...reste, ...surcharges };
 }
 

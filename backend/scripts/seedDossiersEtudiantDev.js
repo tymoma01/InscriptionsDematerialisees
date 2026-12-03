@@ -24,6 +24,7 @@
 //
 // Sécurité : refuse de tourner si NODE_ENV=production ou si la base visée est celle de production.
 
+const { NOTICE_RGPD_VERSION } = require('../src/core/vivier/noticeRgpd');
 const { NODE_ENV } = require('../src/config/env');
 const { obtenirConnectionString } = require('../src/db/config');
 const { obtenirKnex } = require('../src/db/knex');
@@ -115,8 +116,8 @@ function corpsInscription(d) {
     cas3MutuelleIndividuelle: 'non',
     cas4MutuelleCollective: 'non',
     certificationAucuneDispense: true,
-    consentementDiffusion: 'refuse',
-    signatureImage: '',
+    vivierAccepte: false,
+    versionNotice: NOTICE_RGPD_VERSION,
     charteMention: 'Lu et approuvé',
     charteSignatureImage: SIGNATURE_FACTICE,
   };
