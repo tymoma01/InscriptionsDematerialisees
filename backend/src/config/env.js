@@ -54,4 +54,7 @@ module.exports = {
   // Purge RGPD (core/purge/purgeService.js) : sans `true`, le job quotidien ne supprime rien et se contente de
   // compter les candidats éligibles. Une suppression est irréversible : elle s'active explicitement.
   PURGE_RGPD_REELLE: process.env.PURGE_RGPD_REELLE === 'true',
+  // Destinataire du rapport de purge RGPD (core/purge/rapportPurge.js), envoyé dès qu'un total n'est pas nul. Vide =
+  // aucun envoi.
+  PURGE_RGPD_EMAIL_RAPPORT: process.env.PURGE_RGPD_EMAIL_RAPPORT,
 };

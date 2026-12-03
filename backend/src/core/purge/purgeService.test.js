@@ -187,7 +187,7 @@ test('candidatures abandonnées : Inscrit, En attente de pièces, Test non plani
     ],
   );
   assert.equal(audit.mock.calls[0].arguments[1].action, 'dossier_invalide_sans_activite');
-  assert.deepEqual(resultat, { eligibles: 2, invalides: 2, echecs: 0 });
+  assert.deepEqual(resultat, { eligibles: 2, invalides: 2, echecs: 0, dossierIds: [3, 4] });
 });
 
 test('candidatures abandonnées en simulation : comptées, aucun statut changé', async (t) => {

@@ -1,9 +1,11 @@
 const { obtenirKnex } = require('../db/knex');
 const { PURGE_RGPD_REELLE } = require('../config/env');
 const purgeService = require('../core/purge/purgeService');
+const { envoyerRapportPurge } = require('../core/purge/rapportPurge');
 
 // Logique du job de purge RGPD (règles dans core/purge/purgeService.js), séparée de son déclenchement
-// (purgeRgpdCron.js). Sans PURGE_RGPD_REELLE=true, il ne fait que compter les candidats éligibles.
+// (purgeRgpdCron.js). Sans PURGE_RGPD_REELLE=true, il ne fait que compter les candidats éligibles. Dans les deux cas,
+// un rapport est envoyé par email si un total n'est pas nul (core/purge/rapportPurge.js).
 let executionEnCours = false;
 
 async function executerPourToutesLesEntitesActives({ reel = PURGE_RGPD_REELLE } = {}) {
@@ -13,12 +15,18 @@ async function executerPourToutesLesEntitesActives({ reel = PURGE_RGPD_REELLE } 
   }
   executionEnCours = true;
   const resultats = [];
+  const rapportEntites = [];
+  let preuves = 0;
+  let evenements = null;
   try {
     const bd = await obtenirKnex();
     const entites = await bd('entites').where({ actif: true });
     for (const entite of entites) {
+      const rapportEntite = { code: entite.code };
+      rapportEntites.push(rapportEntite);
       try {
         const abandonnees = await purgeService.invaliderCandidaturesAbandonnees(entite, { reel });
+        rapportEntite.abandonnees = abandonnees;
         console.log(
           reel
             ? `Purge RGPD (${entite.code}) : ${abandonnees.invalides} candidature(s) sans activité depuis six mois passée(s) en Invalidé, ${abandonnees.echecs} échec(s).`
@@ -29,6 +37,7 @@ async function executerPourToutesLesEntitesActives({ reel = PURGE_RGPD_REELLE } 
       }
       try {
         const resultat = await purgeService.purgerEntite(entite, { reel });
+        rapportEntite.purge = resultat;
         resultats.push({ entite: entite.code, ...resultat });
         console.log(
           reel
@@ -40,7 +49,7 @@ async function executerPourToutesLesEntitesActives({ reel = PURGE_RGPD_REELLE } 
       }
     }
     try {
-      const preuves = await purgeService.purgerPreuvesVivierExpirees({ reel });
+      preuves = await purgeService.purgerPreuvesVivierExpirees({ reel });
       if (reel) {
         console.log(`Purge RGPD : ${preuves} preuve(s) vivier archivée(s) de plus de deux ans supprimée(s).`);
       }
@@ -48,7 +57,7 @@ async function executerPourToutesLesEntitesActives({ reel = PURGE_RGPD_REELLE } 
       console.error('Purge RGPD : preuves vivier, échec ✘', erreur.message);
     }
     try {
-      const evenements = await purgeService.purgerEvenementsOutlook({ reel });
+      evenements = await purgeService.purgerEvenementsOutlook({ reel });
       console.log(
         reel
           ? `Purge RGPD : ${evenements.supprimes} événement(s) Outlook de plus d'un an retiré(s), ${evenements.echecs} échec(s).`
@@ -57,6 +66,7 @@ async function executerPourToutesLesEntitesActives({ reel = PURGE_RGPD_REELLE } 
     } catch (erreur) {
       console.error('Purge RGPD : événements Outlook, échec ✘', erreur.message);
     }
+    await envoyerRapportPurge({ reel, entites: rapportEntites, evenements, preuves });
   } finally {
     executionEnCours = false;
   }

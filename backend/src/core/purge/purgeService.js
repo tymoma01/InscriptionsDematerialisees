@@ -44,7 +44,7 @@ async function invaliderCandidaturesAbandonnees(entite, { reel = false } = {}) {
     statuts: STATUTS_ABANDONNABLES,
     duree: DUREES_CONSERVATION.candidatureAbandonnee,
   });
-  const resultat = { eligibles: dossierIds.length, invalides: 0, echecs: 0 };
+  const resultat = { eligibles: dossierIds.length, invalides: 0, echecs: 0, dossierIds };
   if (!reel || dossierIds.length === 0) {
     return resultat;
   }

@@ -15,7 +15,8 @@ async function main() {
       console.log(`--- ${resultat.entite} : ${resultat.eligibles} candidat(s) éligible(s) ---`);
       for (const candidat of resultat.candidats) {
         const dernierContact = new Date(candidat.dernierContact).toISOString().slice(0, 10);
-        console.log(`  #${candidat.candidatId}  ${candidat.regle}  dernier contact ${dernierContact}`);
+        const dossiers = candidat.dossierIds.join(', ') || 'aucun';
+        console.log(`  candidat #${candidat.candidatId}  dossier(s) ${dossiers}  ${candidat.regle}  dernier contact ${dernierContact}`);
       }
     }
     if (!reel) {

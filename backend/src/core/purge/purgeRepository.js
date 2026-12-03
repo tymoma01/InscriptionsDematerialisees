@@ -48,7 +48,9 @@ const SQL_CANDIDATS_A_PURGER = `
         WHERE d.candidat_id = c.id AND NOT (s.code = ANY(:statutsEcartes))
       ) AS en_cours,
       (SELECT cv.accepte FROM consentements_vivier cv WHERE cv.candidat_id = c.id
-         ORDER BY cv.horodatage DESC, cv.id DESC LIMIT 1) AS vivier
+         ORDER BY cv.horodatage DESC, cv.id DESC LIMIT 1) AS vivier,
+      -- Numéros de dossier, pour le rapport envoyé par email (le back-office les affiche, pas l'id candidat).
+      (SELECT array_agg(d.id ORDER BY d.id) FROM dossiers d WHERE d.candidat_id = c.id) AS dossier_ids
     FROM candidats c
     WHERE c.entite_id = :entiteId
   ),
@@ -57,6 +59,7 @@ const SQL_CANDIDATS_A_PURGER = `
       candidat_id,
       dernier_contact,
       validation_dpae,
+      dossier_ids,
       CASE
         WHEN validation_dpae IS NOT NULL THEN 'recrute'
         WHEN embauche THEN 'embauche_sans_dpae_validee'
@@ -67,7 +70,8 @@ const SQL_CANDIDATS_A_PURGER = `
       END AS regle
     FROM activite
   )
-  SELECT candidat_id AS "candidatId", regle, dernier_contact AS "dernierContact", validation_dpae AS "validationDpae"
+  SELECT candidat_id AS "candidatId", regle, dernier_contact AS "dernierContact", validation_dpae AS "validationDpae",
+    coalesce(dossier_ids, '{}') AS "dossierIds"
   FROM regles
   WHERE (regle = 'recrute' AND validation_dpae < now() - CAST(:dureeRecrute AS interval))
      OR (regle = 'refus_definitif' AND dernier_contact < now() - CAST(:dureeRefusDefinitif AS interval))
