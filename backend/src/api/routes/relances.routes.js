@@ -27,13 +27,13 @@ router.use(requireAuth);
 const idPositifSchema = z.coerce.number().int().positive();
 
 const relanceBodySchema = z.object({
-  canal: z.enum(['sms', 'email', 'telephone']),
+  canal: z.enum(['email', 'telephone']),
   // Les codes possibles (sans_reponse, injoignable, confirme...) ne sont volontairement pas
   // figés ici : ils viennent de la table `motifs` (categorie 'resultat_relance'), configurable
   // par entité (voir Modularité, CLAUDE.md — cf. scripts/seedMotifsRelance.js). Un code inconnu
   // pour l'entité courante est rejeté par relanceService, pas ici.
   // Optionnel : obligatoire uniquement pour le canal 'telephone' (choisi librement par l'agent) —
-  // pour sms/email, relanceService l'ignore et le détermine lui-même d'après le succès/échec réel
+  // pour l'email, relanceService l'ignore et le détermine lui-même d'après le succès/échec réel
   // de l'envoi (voir CANAUX_ENVOI_REEL, relanceService.js). La règle par canal est appliquée côté
   // service, pas ici.
   resultat: z.string().trim().min(1).optional(),
@@ -71,7 +71,7 @@ router.post('/', requirePermission('gestionRelances'), async (req, res, next) =>
       action: 'relance_creation',
       tableCible: 'relances',
       cibleId: resultatAction.relanceId,
-      // resultatAction.resultat (pas la variable `resultat` du corps de requête) : pour sms/email,
+      // resultatAction.resultat (pas la variable `resultat` du corps de requête) : pour l'email,
       // le résultat réellement enregistré est déterminé par relanceService, pas fourni par le
       // client (voir relanceBodySchema ci-dessus).
       donnees: { dossierId, canal, resultat: resultatAction.resultat, commentaire: commentaire ?? null },

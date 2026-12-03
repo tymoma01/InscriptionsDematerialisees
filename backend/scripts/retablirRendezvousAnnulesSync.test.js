@@ -8,7 +8,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const graphMailProvider = require('../src/integrations/notifications/graphMailProvider');
-const allMySmsProvider = require('../src/integrations/notifications/allMySmsProvider');
 const {
   RENDEZVOUS_CIBLES,
   ACTION_JOURNAL_AUDIT,
@@ -154,13 +153,11 @@ for (const [cas, surcharges] of [
   });
 }
 
-test('Aucun courriel ni SMS : ni le fournisseur email (Graph) ni le fournisseur SMS (AllMySMS) ne sont appelés', async (t) => {
+test("Aucun courriel : le fournisseur d'email (Graph) n'est pas appelé", async (t) => {
   const email = t.mock.method(graphMailProvider, 'envoyer', async () => {});
-  const sms = t.mock.method(allMySmsProvider, 'envoyer', async () => {});
   await lancer(t, creerEtat(), { appliquer: false });
   await lancer(t, creerEtat(), { appliquer: true });
   assert.equal(email.mock.callCount(), 0);
-  assert.equal(sms.mock.callCount(), 0);
 });
 
 test('Le script ne charge aucun module de notification et n’écrit jamais dans Outlook (lecture GET uniquement)', () => {

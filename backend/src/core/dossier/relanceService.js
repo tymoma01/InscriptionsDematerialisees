@@ -6,24 +6,26 @@ const notificationFactory = require('../../integrations/notifications/notificati
 
 const CATEGORIE_MOTIF_RESULTAT_RELANCE = 'resultat_relance';
 
-// Canaux universels (SMS/email via le prestataire de notification, voir integrations/notifications/,
+// Canaux universels (email via le prestataire de notification, voir integrations/notifications/,
 // ou appel téléphonique par l'accueil) — pas une donnée de configuration par entité comme les
 // statuts ou les types de pièces (voir Modularité, CLAUDE.md) : ce sont les seuls canaux que ce
 // projet sait déclencher/enregistrer, quelle que soit l'entité. Même patron que
 // STATUTS_VERIFICATION_AUTORISES dans pieceJustificativeService.js (petite énumération fixe, pas
 // de table dédiée). Nom du prestataire volontairement absent de ce commentaire : core/ ne doit
 // jamais nommer de prestataire concret (voir docs/architecture-technique.md §3.4).
-const CANAUX_AUTORISES = ['sms', 'email', 'telephone'];
+// Les anciennes relances 'sms' restent en base et s'affichent dans l'historique, mais ce canal ne
+// peut plus être choisi : l'application n'envoie pas de SMS.
+const CANAUX_AUTORISES = ['email', 'telephone'];
 
-// sms/email déclenchent désormais un envoi réel — 'telephone' reste un
-// appel passé par l'agent hors de l'application, rien à envoyer ici.
-const CANAUX_ENVOI_REEL = ['sms', 'email'];
+// L'email déclenche un envoi réel — 'telephone' reste un appel passé par l'agent hors de
+// l'application, rien à envoyer ici.
+const CANAUX_ENVOI_REEL = ['email'];
 
-// Résultat déterminé automatiquement par le succès/échec technique de l'envoi pour sms/email —
+// Résultat déterminé automatiquement par le succès/échec technique de l'envoi pour l'email —
 // plus un choix libre de l'agent comme pour 'telephone' (sans_reponse, injoignable...) : ces
 // libellés décrivent l'issue d'un appel téléphonique, qui n'a plus de sens une fois que
 // l'application envoie elle-même le message. Codes à amorcer pour chaque entité utilisant
-// sms/email (voir scripts/seedMotifsRelance.js), même table `motifs` que les résultats "appel".
+// l'email (voir scripts/seedMotifsRelance.js), même table `motifs` que les résultats "appel".
 const RESULTAT_ENVOI_REUSSI = 'envoye';
 const RESULTAT_ENVOI_ECHEC = 'echec_envoi';
 
@@ -64,7 +66,7 @@ async function verifierDossierAppartientEntite(bd, entite, dossierId) {
 // utilisateurId vient toujours de la session (req.utilisateur.id, voir relances.routes.js),
 // jamais du corps de la requête — même principe que uploadedBy pour les pièces justificatives
 // (voir CLAUDE.auth-rbac.md). resultat n'est obligatoire (et respecté tel quel) que pour le canal
-// 'telephone' — pour sms/email, il est ignoré s'il est fourni et recalculé ci-dessous d'après le
+// 'telephone' — pour l'email, il est ignoré s'il est fourni et recalculé ci-dessous d'après le
 // succès/échec réel de l'envoi (voir CANAUX_ENVOI_REEL en tête de fichier).
 async function enregistrerRelance(entite, { dossierId, canal, resultat, commentaire, utilisateurId }) {
   if (!CANAUX_AUTORISES.includes(canal)) {
@@ -86,11 +88,9 @@ async function enregistrerRelance(entite, { dossierId, canal, resultat, commenta
       dossierRepository.trouverCoordonneesCandidat(bd, dossierId),
     ]);
 
-    const destinataire = canal === 'email' ? coordonnees?.email : coordonnees?.telephone;
+    const destinataire = coordonnees?.email;
     if (!destinataire) {
-      throw new Error(
-        `Impossible d'envoyer la relance : aucun ${canal === 'email' ? 'email' : 'numéro de téléphone'} renseigné pour ce dossier.`,
-      );
+      throw new Error("Impossible d'envoyer la relance : aucun email renseigné pour ce dossier.");
     }
 
     const message = construireMessageRelance(dossier?.statut_code, dossier?.candidat_prenom);

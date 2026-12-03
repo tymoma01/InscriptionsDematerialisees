@@ -231,7 +231,7 @@ date_consentement   timestamptz
 ```
 id             serial PK
 dossier_id     FK dossiers
-canal          varchar   -- 'sms', 'email', 'appel'
+canal          varchar   -- 'email', 'telephone' ('sms' : anciennes relances seulement)
 utilisateur_id FK utilisateurs
 date_envoi     timestamptz
 resultat       varchar
@@ -247,7 +247,7 @@ date_heure   timestamptz
 formateur_id FK utilisateurs (nullable)
 statut       varchar    -- 'prevu', 'confirme', 'absent', 'annule'
 ```
-**Justification** : porte la *"confirmation de présence avant le jour J"* et le *"rappel automatique"* (via AllMySMS), ainsi que la notification au formateur à l'étape "Envoi en test".
+**Justification** : porte la *"confirmation de présence avant le jour J"* et le *"rappel automatique"* (par email), ainsi que la notification au formateur à l'étape "Envoi en test".
 
 ---
 

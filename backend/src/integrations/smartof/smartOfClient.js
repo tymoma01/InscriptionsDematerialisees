@@ -3,9 +3,8 @@ const { obtenirSecret } = require('../../core/securite/keyVaultClient');
 
 // Client HTTP bas niveau pour l'API SmartOF — forme vérifiée contre le swagger officiel
 // (https://europe-west3-academyable-mobileo.cloudfunctions.net/docs/swagger/, consulté le
-// 2026-08-21, spec OpenAPI embarquée dans swagger-ui-init.js) : contrairement à
-// allMySmsProvider.js, ce fichier n'est pas une hypothèse de forme d'API, la doc réelle a été
-// consultée.
+// 2026-08-21, spec OpenAPI embarquée dans swagger-ui-init.js) : ce fichier n'est pas une hypothèse
+// de forme d'API, la doc réelle a été consultée.
 //
 // Authentification en deux temps (Google Identity Platform / Firebase, pas un endpoint SmartOF à
 // proprement parler) :
@@ -14,10 +13,9 @@ const { obtenirSecret } = require('../../core/securite/keyVaultClient');
 //    durée — `expiresIn`, ~1h) + refreshToken.
 // 2. Chaque appel /api/* porte ensuite `Authorization: Bearer <idToken>`.
 // Les 3 secrets (email, mot de passe, clé API) vivent dans Azure Key Vault (décision utilisateur,
-// 2026-08-21), jamais en variable d'environnement en clair — contrairement aux identifiants
-// AllMySMS (voir config/env.js, dont le commentaire justifie l'inverse pour ce prestataire-là) :
-// une compromission ici permettrait d'écrire de fausses données candidat dans un système tiers
-// avec lequel ACCECIT a une vraie relation commerciale, pas seulement d'envoyer des SMS.
+// 2026-08-21), jamais en variable d'environnement en clair : une compromission ici permettrait
+// d'écrire de fausses données candidat dans un système tiers avec lequel ACCECIT a une vraie
+// relation commerciale.
 const IDENTITY_PLATFORM_URL = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword';
 // Endpoint de renouvellement standard Google Identity Platform — NON documenté dans le swagger
 // SmartOF lui-même (qui ne couvre que signInWithPassword, voir son tag "Authentification") : à

@@ -37,7 +37,7 @@ async function executerPourToutesLesEntitesActives() {
       try {
         const resultat = await executerRappels(entite);
         if (resultat.desactive) {
-          console.log(`Rappel automatique de créneau (${entite.code}) : non exécuté, sms_actif désactivé pour cette entité.`);
+          console.log(`Rappel automatique de créneau (${entite.code}) : non exécuté, ${resultat.motif}.`);
           continue;
         }
         console.log(
@@ -45,7 +45,7 @@ async function executerPourToutesLesEntitesActives() {
             `${resultat.ignores} ignoré(s), ${resultat.echecs} échec(s), sur ${resultat.total} rendez-vous éligible(s).`,
         );
       } catch (erreur) {
-        // Une entité en échec (ex. canal_rappel mal configuré, utilisateur système manquant) ne
+        // Une entité en échec (ex. utilisateur système manquant) ne
         // doit jamais empêcher les autres entités actives d'être traitées à ce même passage.
         console.error(`Rappel automatique de créneau (${entite.code}) : échec ✘`, erreur.message);
       }

@@ -1,5 +1,5 @@
 // Notifications internes génériques (module Demandes DPAE, 2026-09-28) — volontairement distinct
-// de integrations/notifications/notificationFactory.js (SMS/email adressés au candidat) : celui-ci
+// de integrations/notifications/notificationFactory.js (emails adressés au candidat) : celui-ci
 // ne notifie qu'un agent interne (utilisateurs), purement in-app, aucun envoi externe déclenché.
 // Reste générique (table_cible/cible_id, voir migration 067) pour être réutilisable par un futur
 // type de notification que la DPAE, même si seule celle-ci l'utilise aujourd'hui.

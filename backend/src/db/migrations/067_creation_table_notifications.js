@@ -1,5 +1,5 @@
 // Notifications internes génériques (module Demandes DPAE, 2026-09-28) — système volontairement
-// distinct de notificationFactory.js (SMS/AllMySMS, email/Microsoft Graph, adressé au candidat) :
+// distinct de notificationFactory.js (email/Microsoft Graph, adressé au candidat) :
 // celui-ci ne notifie jamais un candidat, uniquement un agent interne (`utilisateurs`), et ne
 // déclenche aucun envoi externe (décision actée : pas d'email pour la DPAE, suivi en in-app
 // uniquement). `table_cible`/`cible_id` reprennent la même convention que `journal_audit`

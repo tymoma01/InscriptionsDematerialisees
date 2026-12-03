@@ -142,10 +142,10 @@ async function creerLieu(entite, { adresse, metroAcces, instructions, secteur, p
 // modifier un lieu ici change immédiatement l'adresse vue sur toute planification FUTURE utilisant
 // ce lieu, et sur l'affichage back-office d'un rendez-vous existant s'il re-résout le lieu (même
 // mécanisme). Mais envoyerInvitationTest n'est appelé qu'UNE SEULE fois, au moment de la création
-// du rendez-vous (voir planificationRendezvousService.js) — une convocation SMS/email déjà envoyée
+// du rendez-vous (voir planificationRendezvousService.js) — une convocation déjà envoyée
 // à un candidat est un message déjà délivré, rien ne la régénère ni ne la renvoie automatiquement
 // après coup. Donc : si l'adresse d'un lieu change après qu'une convocation a déjà été envoyée pour
-// un rendez-vous à ce lieu, ce candidat garde l'ancienne adresse dans sa boîte mail/SMS tant que
+// un rendez-vous à ce lieu, ce candidat garde l'ancienne adresse dans sa boîte mail tant que
 // personne ne le relance manuellement — à signaler à l'agent Accueil comme point de vigilance
 // opérationnel, pas quelque chose que ce correctif peut résoudre côté code (aucun mécanisme de
 // renvoi automatique de convocation n'existe dans ce projet).
@@ -202,7 +202,7 @@ async function listerRendezvousAssocies(entite, lieuId) {
 // pu être créé entre les deux appels, le back reste seul juge au moment de l'action — même
 // principe que rendezvousService.creerRendezvous/compterRendezvousFormateurAuCreneau.
 //
-// Notifications (email + SMS aux candidats migrés) envoyées APRÈS la transaction, jamais dedans —
+// Notifications (email aux candidats migrés) envoyées APRÈS la transaction, jamais dedans —
 // même principe que planificationRendezvousService.js : un envoi lent ne doit pas garder une
 // connexion DB ouverte, et un échec d'envoi ne doit jamais faire échouer une migration/suppression
 // déjà actée en base. journal_audit n'est PAS écrit ici : convention du projet (voir
@@ -240,8 +240,8 @@ async function supprimerLieu(entite, lieuId, { lieuDestinationId } = {}) {
   });
 
   // Objet structuré depuis la migration 047 (plus un simple libelle string) — voir
-  // notificationChangementLieuService.js pour ce qui est fait de chacun des trois champs (SMS/.ics
-  // limités à adresse+metroAcces, email HTML seul à inclure aussi instructions).
+  // notificationChangementLieuService.js pour ce qui est fait de chacun des trois champs (.ics
+  // limité à adresse+metroAcces, email HTML seul à inclure aussi instructions).
   const nouveauLieu = {
     adresse: lieuDestination.adresse,
     metroAcces: lieuDestination.metro_acces,

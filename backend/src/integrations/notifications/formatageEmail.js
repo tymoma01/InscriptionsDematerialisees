@@ -20,7 +20,7 @@ function echapperHtml(valeur) {
 // texte libre formaté à la main avec des séparateurs " | ", voir audit du 2026-08-13) :
 // `adresse` (obligatoire), `metroAcces`/`instructions` (optionnels). Affiche chaque champ renseigné
 // sur sa propre ligne plutôt que concaténé — seul ce générateur d'email inclut `metroAcces`/
-// `instructions` en plus de l'adresse (arbitrage : SMS/.ics restent volontairement plus courts,
+// `instructions` en plus de l'adresse (arbitrage : l'.ics reste volontairement plus court,
 // voir generateurIcs.composerAdresseCourte).
 //
 // inclureInstructions (défaut true, voir invitationTestService.construireMessageEmail/

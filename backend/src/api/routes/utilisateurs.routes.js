@@ -19,8 +19,8 @@ const idPositifSchema = z.coerce.number().int().positive();
 
 const MOT_DE_PASSE_MIN = 8;
 
-// Optionnel dans les deux schémas (contrairement à email) : un compte peut n'avoir aucun usage
-// SMS (voir migration 043, colonne nullable) — chaîne vide acceptée en mise à jour pour permettre
+// Optionnel dans les deux schémas (contrairement à email) : un compte peut ne pas avoir de
+// téléphone (voir migration 043, colonne nullable) — chaîne vide acceptée en mise à jour pour permettre
 // d'effacer un numéro déjà saisi (voir utilisateurService.mettreAJourUtilisateur, '' -> null).
 const telephoneSchema = z.string().trim();
 

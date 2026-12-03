@@ -26,16 +26,9 @@ module.exports = {
     .filter(Boolean),
   // Origine autorisée pour CORS (voir app.js).
   FRONTEND_URL: process.env.FRONTEND_URL ?? 'http://localhost:5173',
-  // Compte AllMySMS déjà existant (voir CLAUDE.md, intégrations externes) — reste en variable
-  // d'environnement classique comme dans .env.example, pas Azure Key Vault : ce n'est pas une
-  // donnée candidat sensible (NIR, connection string DB), contrairement aux secrets qui y sont
-  // déjà (voir core/securite/keyVaultClient.js pour ceux-là).
-  ALLMYSMS_API_LOGIN: process.env.ALLMYSMS_API_LOGIN,
-  ALLMYSMS_API_PASSWORD: process.env.ALLMYSMS_API_PASSWORD,
   // Adresse alertée en cas d'échec de la sauvegarde quotidienne Neon (voir
   // core/sauvegarde/notificationEchecSauvegarde.js et docs/sauvegarde-neon.md) — reste en variable
-  // d'environnement classique, même logique que les identifiants AllMySMS ci-dessus (pas une
-  // donnée candidat sensible).
+  // d'environnement classique, pas Azure Key Vault : ce n'est pas une donnée candidat sensible.
   SAUVEGARDE_EMAIL_ALERTE: process.env.SAUVEGARDE_EMAIL_ALERTE,
   // Démarrage des crons in-process (node-cron, voir jobs/rappelCron.js et consorts). Décision
   // utilisateur, 2026-09-07 : REVIENT sur le choix du 2026-08-31 (Azure Container Apps Jobs

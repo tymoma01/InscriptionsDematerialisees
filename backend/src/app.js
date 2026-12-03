@@ -173,7 +173,7 @@ async function creerApp() {
   // sitesAffectation.routes.js.
   app.use('/api/sites-affectation', sitesAffectationRoutes);
   // Notifications internes génériques (cloche back-office, voir NotificationsCloche.jsx) —
-  // volontairement distinctes de notificationFactory.js (SMS/email candidat), voir
+  // volontairement distinctes de notificationFactory.js (emails candidat), voir
   // notifications.routes.js.
   app.use('/api/notifications', notificationsRoutes);
   // Liste des pièces justificatives de l'entité (table types_pieces).

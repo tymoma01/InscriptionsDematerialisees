@@ -30,7 +30,7 @@
 //
 // Une seule transaction DB pour tout ce qui précède (rollback complet si une étape échoue).
 // Les fichiers OneDrive ne sont supprimés qu'APRÈS le COMMIT, jamais à l'intérieur — même
-// principe que invitationTestService.js pour l'envoi email/SMS : un appel HTTP externe non
+// principe que invitationTestService.js pour l'envoi des emails : un appel HTTP externe non
 // transactionnel ne doit jamais faire partie d'une transaction DB, et un fichier réellement
 // supprimé chez le prestataire ne peut de toute façon pas être "rollback". Si un DELETE OneDrive
 // échoue après coup, il est journalisé mais la suppression en base reste actée.

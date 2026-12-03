@@ -731,7 +731,7 @@ async function creerRendezvous(
     // toujours valide. Best-effort, non bloquant : un échec ici ne doit pas remettre en cause une
     // planification déjà confirmée côté Outlook ET sur le point de l'être côté Neon — juste
     // journalisé, comme le reste des nettoyages secondaires de ce module (voir
-    // invitationTestService.js pour le même principe côté email/SMS).
+    // invitationTestService.js pour le même principe côté email).
     // Supprimé dans la boîte où il a été CRÉÉ (outlook_calendrier, migration 072, correctif
     // 2026-10-01) — jamais une boîte recalculée d'après l'option actuelle du formateur. Repli sur
     // l'ancienne résolution seulement pour une ligne que la migration n'aurait pas pu remplir.

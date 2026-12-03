@@ -29,7 +29,7 @@ Le workflow (étapes, statuts, transitions, blocs de formulaire, critères d'év
 Principes à respecter :
 - Une entité = une configuration (blocs de formulaire actifs, machine à états des statuts, critères d'évaluation du test, intégrations externes activées)
 - Les statuts et transitions sont définis en configuration (DB ou fichiers de config versionnés), pas en `switch/case` codé en dur
-- Les intégrations externes (SmartOF, SMS/email) sont des modules optionnels, activables par entité
+- Les intégrations externes (SmartOF, email) sont des modules optionnels, activables par entité
 - Le formulaire d'inscription est composé de blocs réutilisables (bloc "infos perso", bloc "coordonnées", etc.) qu'une entité peut activer/désactiver/réordonner
 - La résolution de l'entité côté back se fait par **sous-domaine**, portée par un middleware dédié (`entiteContext`), décision validée avec le développeur senior — mécanisme conservé, une seule entité (ACCECIT) servie
 
@@ -42,7 +42,7 @@ Principes à respecter :
   - La connection string Neon est stockée dans **Azure Key Vault** (`SecretsForInscriptions`) — jamais en clair dans `.env`, pas de raccourci même en local. Récupération via `backend/src/db/config.js` (`DefaultAzureCredential` : `az login` en local, Managed Identity en prod). **Deux secrets distincts selon `NODE_ENV`** : `neon-connection-string` (prod uniquement) et `neon-connection-string-dev` (tout le reste, dont `npm run dev`) — voir `docs/architecture-technique.md` §6 pour la procédure de vérification avant toute manipulation (incident du 2026-09-04 où les deux ont été confondus : **le nom du secret et le volume de données ne suffisent pas** à distinguer laquelle est la vraie prod, toujours vérifier via la révision Container Apps active).
 - **Stockage documents** : **Azure OneDrive/SharePoint** via Microsoft Graph, derrière l'interface commune `StorageConnector` (upload/download/suppression), sélectionnée par `storageFactory` — aucun module métier n'appelle l'API de stockage directement.
 - **Authentification** : sessions serveur (voir section dédiée)
-- **Notifications SMS** : **AllMySMS** (compte déjà existant) — à intégrer via ce prestataire. **Notifications email** : **Microsoft Graph** (`inscriptions@accecit.com`, même app registration que le stockage OneDrive/SharePoint), décision du 2026-08-05 qui corrige le choix initial AllMySMS pour l'email ci-dessus — vérification faite auprès de leur documentation officielle : AllMySMS ne propose pas d'envoi d'email réel (leur seul service proche, Mail2SMS, fait l'inverse). Détails : `docs/architecture-technique.md` §3.3.
+- **Notifications** : email uniquement, via **Microsoft Graph** (`inscriptions@accecit.com`, même app registration que le stockage OneDrive/SharePoint). **Pas de SMS** : la fonctionnalité a été retirée (aucun prestataire branché) ; ne pas la réintroduire sans demande explicite. Détails : `docs/architecture-technique.md` §3.3.
 - **Linter** : ESLint
 - **Versioning** : Git / GitHub — dépôt privé `tymoma01/InscriptionsDematerialisees`
 - **Éditeur** : VS Code
@@ -163,7 +163,7 @@ CREATE TABLE signatures_charte (
 ## Intégrations externes
 
 - **API SmartOF** : appelée à la validation du test pour créer le profil candidat côté formation. SmartOF reste le SI de référence pour la gestion des formations ; ce projet ne le remplace pas, il s'y articule. Module à isoler proprement (pas de dépendance dure dans le cœur du moteur de workflow, pour rester compatible avec une entité qui n'utiliserait pas SmartOF).
-- **SMS : AllMySMS** — compte déjà existant, à réutiliser plutôt que d'ouvrir un nouveau prestataire. **Email : Microsoft Graph** (`inscriptions@accecit.com`, décision du 2026-08-05 — AllMySMS ne propose pas d'envoi d'email réel, voir plus haut). Cas d'usage (les deux canaux, sélectionnés par `notificationFactory()`) : convocation, relance, confirmation de créneau, notification formateur, invitation signature de contrat.
+- **Email : Microsoft Graph** (`inscriptions@accecit.com`, via `notificationFactory()`), seul canal de notification (pas de SMS). Cas d'usage : convocation, relance, confirmation de créneau, notification formateur, invitation signature de contrat.
 - **Stockage documents** : Azure OneDrive/SharePoint, derrière l'interface commune `StorageConnector` (upload/download/suppression/liste), connecteur sélectionné par la configuration de l'entité (`storageFactory`).
 - **Pégase (IDSoft)** : à la validation RH d'une DPAE de nouvelle embauche, création du salarié (fiche + pièces justificatives) avec contrôle de doublon ; pour un salarié déjà employé ou un avenant, seul son id Pégase est recherché et mémorisé — `backend/src/integrations/pegase/`, détails `docs/architecture-technique.md` §3.3 bis. Une base Pégase par division (Hôtellerie, Tertiaire), chacune avec son token Key Vault (`pegase-token`, `pegase-token-tertiaire` ; suffixe `-dev` hors production).
 

@@ -4,7 +4,7 @@ const utilisateurRepository = require('../auth/utilisateurRepository');
 const { avecRoleEvaluateur, secteurDuDossier } = require('./roleEvaluateur');
 const lieuRepository = require('../lieux/lieuRepository');
 const notificationFactory = require('../../integrations/notifications/notificationFactory');
-const { genererIcsInvitationTest, composerAdresseCourte, DUREE_TEST_MINUTES, LIEU_TEST_ACCECIT } = require('../../integrations/notifications/generateurIcs');
+const { genererIcsInvitationTest, DUREE_TEST_MINUTES, LIEU_TEST_ACCECIT } = require('../../integrations/notifications/generateurIcs');
 const { echapperHtml, formaterLignesLieuHtml, construireLienEvaluation } = require('../../integrations/notifications/formatageEmail');
 const { FRONTEND_URL } = require('../../config/env');
 
@@ -73,14 +73,6 @@ function formaterLigneNoteHtml(notePlanification) {
   return `<p>Note de l'agent : ${echapperHtml(notePlanification)}</p>`;
 }
 
-// adresse + metroAcces uniquement (pas `instructions`, plus long et réservé à l'email HTML, voir
-// formaterLignesLieuHtml) — arbitrage acté au passage aux champs structurés (migration 047).
-function construireMessageSms({ candidatPrenom, dateHeure, lieuAdresse, lieuMetroAcces }) {
-  const date = FORMAT_DATE_HEURE.format(new Date(dateHeure));
-  const lieu = composerAdresseCourte({ adresse: lieuAdresse, metroAcces: lieuMetroAcces });
-  return `Bonjour ${candidatPrenom}, votre test ACCECIT est prévu le ${date}, au ${lieu}. À bientôt !`;
-}
-
 // Rappel tenue vestimentaire — même rouge que les instructions
 // de lieu ci-dessous (#c0392b, formatageEmail.formaterLignesLieuHtml) pour la même raison : une
 // consigne qui conditionne l'admission au test ne doit pas se perdre au milieu du reste de l'email.
@@ -98,11 +90,10 @@ const RAPPEL_TENUE_HTML =
   '<br>\nMerci pour votre compréhension.</p>';
 
 // Corps HTML (voir graphMailProvider.js, options.html) — un \n littéral serait ignoré par un
-// client mail en HTML, d'où <p>/<br> explicites plutôt que la ponctuation par \n utilisée pour le
-// SMS ci-dessus. formaterLignesLieuHtml affiche adresse/metroAcces/instructions (champs structurés,
-// migration 047) chacun sur sa propre ligne, plutôt que de tout concaténer sur une seule ligne
-// difficile à lire — seul ce canal inclut aussi `instructions` (voir construireMessageSms
-// ci-dessus, plus court).
+// client mail en HTML, d'où <p>/<br> explicites. formaterLignesLieuHtml affiche
+// adresse/metroAcces/instructions (champs structurés, migration 047) chacun sur sa propre ligne,
+// plutôt que de tout concaténer sur une seule ligne difficile à lire — l'.ics, plus court, n'en
+// reprend que l'adresse et le métro.
 function construireMessageEmail({
   candidatPrenom,
   candidatNom,
@@ -245,19 +236,15 @@ function construireMessageEmailAnnulationCandidat({ candidatPrenom, candidatNom,
   };
 }
 
-// Envoi de la convocation (email avec .ics joint + SMS) au candidat, une fois un test planifié
+// Envoi de la convocation (email avec .ics joint) au candidat, une fois un test planifié
 // ou replanifié — best-effort, jamais dans la transaction qui a créé le rendez-vous (voir
 // planificationRendezvousService.js, appelée seulement après que la transaction ait déjà validé)
 // : un appel HTTP externe lent ne doit pas garder une connexion DB ouverte, et un échec d'envoi
-// ne doit jamais faire disparaître un rendez-vous déjà acté. Chaque canal (email/SMS) est tenté
-// indépendamment de l'autre — l'échec de l'un n'empêche pas la tentative de l'autre.
-//
-// email/sms via AllMySMS (notificationFactory), même prestataire que rappelService.js — y compris
-// pour la pièce jointe .ics, décision actée le 2026-07-30 (voir allMySmsProvider.js : forme de
-// l'API non vérifiée pour les pièces jointes, à confirmer avant la mise en production réelle).
+// ne doit jamais faire disparaître un rendez-vous déjà acté. Email candidat et email formateur sont
+// tentés indépendamment l'un de l'autre.
 async function envoyerInvitationTest(entite, rendezvous) {
   if (!entite.sms_actif) {
-    return { emailEnvoye: false, smsEnvoye: false, formateurEmailEnvoye: false, desactive: true };
+    return { emailEnvoye: false, formateurEmailEnvoye: false, desactive: true };
   }
 
   const bd = await db.obtenirKnex();
@@ -276,9 +263,9 @@ async function envoyerInvitationTest(entite, rendezvous) {
   ]);
   const formateur = avecRoleEvaluateur(formateurTrouve, secteurDuDossier(dossier)) ?? formateurTrouve;
 
-  // Résolu une seule fois ici, réutilisé pour les trois usages ci-dessous (.ics, SMS, email) —
-  // plutôt que trois lookups séparés (voir infos.lieuAdresse/lieuMetroAcces/lieuInstructions,
-  // repris tels quels par construireMessageSms/construireMessageEmail/genererIcsInvitationTest via
+  // Résolu une seule fois ici, réutilisé pour l'.ics et les emails ci-dessous —
+  // plutôt que des lookups séparés (voir infos.lieuAdresse/lieuMetroAcces/lieuInstructions,
+  // repris tels quels par construireMessageEmail/genererIcsInvitationTest via
   // le spread ...infos). Champs structurés depuis la migration 047 (remplace l'ancien `libelle`
   // texte libre) — repli sur LIEU_TEST_ACCECIT (adresse seule, pas de métro/instructions) quand
   // aucun lieu n'est précisé sur le rendez-vous.
@@ -301,7 +288,6 @@ async function envoyerInvitationTest(entite, rendezvous) {
 
   const notificationProvider = notificationFactory();
   let emailEnvoye = false;
-  let smsEnvoye = false;
 
   // Généré une seule fois, réutilisé par l'email candidat ET l'email formateur/inspecteur
   // ci-dessous — audit 2026-08-20 : cette variable était jusqu'ici scopée au seul bloc candidat
@@ -355,17 +341,6 @@ async function envoyerInvitationTest(entite, rendezvous) {
     console.error(`Invitation email ignorée pour le rendez-vous ${rendezvous.id} : pas d'email renseigné.`);
   }
 
-  if (coordonnees?.telephone) {
-    try {
-      await notificationProvider.envoyer(coordonnees.telephone, 'sms', construireMessageSms(infos));
-      smsEnvoye = true;
-    } catch (erreur) {
-      console.error(`Échec de l'envoi du SMS d'invitation pour le rendez-vous ${rendezvous.id} :`, erreur.message);
-    }
-  } else {
-    console.error(`Invitation SMS ignorée pour le rendez-vous ${rendezvous.id} : pas de téléphone renseigné.`);
-  }
-
   // Notification du formateur/inspecteur assigné (si déjà connu, voir formateur ci-dessus) —
   // même best-effort indépendant que les blocs candidat au-dessus : un échec ici ne doit ni faire
   // échouer la planification, ni empêcher les envois déjà tentés côté candidat.
@@ -411,7 +386,7 @@ async function envoyerInvitationTest(entite, rendezvous) {
     }
   }
 
-  return { emailEnvoye, smsEnvoye, formateurEmailEnvoye };
+  return { emailEnvoye, formateurEmailEnvoye };
 }
 
 // Annulation SIMPLE d'un rendez-vous de test déjà planifié — PAS une replanification (voir
