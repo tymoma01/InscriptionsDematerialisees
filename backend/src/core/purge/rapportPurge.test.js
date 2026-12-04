@@ -23,20 +23,22 @@ test('simulation : liste les dossiers, la règle et la date, sans nom de candida
         purge: {
           eligibles: 2,
           candidats: [
-            { candidatId: 10, regle: 'sans_vivier', dernierContact: '2026-10-02T10:00:00Z', dossierIds: [120, 121] },
+            { candidatId: 10, regle: 'refus_definitif', dernierContact: '2026-10-02T10:00:00Z', dossierIds: [120, 121] },
             { candidatId: 11, regle: 'recrute', dernierContact: '2016-06-01T10:00:00Z', validationDpae: '2016-05-01T10:00:00Z', dossierIds: [7] },
           ],
         },
         abandonnees: { eligibles: 1, dossierIds: [55] },
+        refusees: { eligibles: 2, dossierIds: [60, 61] },
       },
     ],
     evenements: { eligibles: 3, supprimes: 0, echecs: 0 },
   });
-  assert.equal(rapport.sujet, '[ACCECIT] Purge RGPD (simulation) : 2 candidat(s), 1 candidature(s) à invalider, 3 événement(s) Outlook');
+  assert.equal(rapport.sujet, '[ACCECIT] Purge RGPD (simulation) : 2 candidat(s), 1 candidature(s) à invalider, 2 candidature(s) en refus définitif, 3 événement(s) Outlook');
   assert.match(rapport.message, /simulation, rien n'a été supprimé/);
-  assert.match(rapport.message, /dossiers n° 120, 121 : non retenu, sans accord vivier, dernier contact le 02\/10\/2026/);
+  assert.match(rapport.message, /dossiers n° 120, 121 : refus définitif, dernier contact le 02\/10\/2026/);
   assert.match(rapport.message, /dossier n° 7 : recruté, DPAE validée le 01\/05\/2016/);
   assert.match(rapport.message, /qui passeraient en « Invalidé » : 1\n {2}- dossier n° 55/);
+  assert.match(rapport.message, /qui passeraient en « Refus définitif » : 2\n {2}- dossiers n° 60, 61/);
   assert.match(rapport.message, /qui seraient retirés des agendas : 3/);
   assert.match(rapport.message, /PURGE_RGPD_REELLE=true/);
 });
@@ -54,7 +56,7 @@ test('réel : donne les purgés et les échecs', () => {
           echecs: 1,
           candidats: [
             { candidatId: 10, regle: 'refus_definitif', dernierContact: '2026-10-02T10:00:00Z', dossierIds: [120] },
-            { candidatId: 12, regle: 'vivier', dernierContact: '2026-05-02T10:00:00Z', dossierIds: [130] },
+            { candidatId: 12, regle: 'recrute', dernierContact: '2016-05-02T10:00:00Z', validationDpae: '2016-05-01T10:00:00Z', dossierIds: [130] },
           ],
         },
       },

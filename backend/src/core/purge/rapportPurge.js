@@ -8,8 +8,6 @@ const notificationFactory = require('../../integrations/notifications/notificati
 const env = require('../../config/env');
 
 const LIBELLES_REGLE = {
-  sans_vivier: 'non retenu, sans accord vivier',
-  vivier: 'non retenu, avec accord vivier',
   refus_definitif: 'refus définitif',
   recrute: 'recruté',
 };
@@ -34,22 +32,23 @@ function ligneCandidat(candidat) {
   return `  - ${formaterDossiers(candidat.dossierIds)} : ${regle}, ${date}`;
 }
 
-// entites : [{ code, purge, abandonnees }] (résultats de purgerEntite et invaliderCandidaturesAbandonnees, l'un ou
-// l'autre absent si son étape a échoué) ; evenements : résultat de purgerEvenementsOutlook ; preuves : nombre de
+// entites : [{ code, purge, abandonnees, refusees }] (résultats de purgerEntite, invaliderCandidaturesAbandonnees et
+// refuserCandidaturesNonRetenues, absents si leur étape a échoué) ; evenements : résultat de purgerEvenementsOutlook ; preuves : nombre de
 // preuves vivier supprimées. Renvoie null si tous les totaux sont nuls (rien à envoyer).
 function construireRapport({ reel, date = new Date(), entites, evenements, preuves = 0 }) {
   const totalCandidats = entites.reduce((total, { purge }) => total + (purge?.eligibles ?? 0), 0);
   const totalAbandonnees = entites.reduce((total, { abandonnees }) => total + (abandonnees?.eligibles ?? 0), 0);
+  const totalRefusees = entites.reduce((total, { refusees }) => total + (refusees?.eligibles ?? 0), 0);
   const totalEvenements = evenements?.eligibles ?? 0;
-  if (totalCandidats + totalAbandonnees + totalEvenements + preuves === 0) return null;
+  if (totalCandidats + totalAbandonnees + totalRefusees + totalEvenements + preuves === 0) return null;
 
   const lignes = [
     reel
       ? `Purge RGPD du ${formaterDate(date)} : suppression réelle.`
       : `Purge RGPD du ${formaterDate(date)} : simulation, rien n'a été supprimé ni modifié.`,
   ];
-  for (const { code, purge, abandonnees } of entites) {
-    if (!purge?.eligibles && !abandonnees?.eligibles) continue;
+  for (const { code, purge, abandonnees, refusees } of entites) {
+    if (!purge?.eligibles && !abandonnees?.eligibles && !refusees?.eligibles) continue;
     lignes.push('', `=== ${code.toUpperCase()} ===`);
     if (purge?.eligibles) {
       lignes.push(
@@ -67,7 +66,19 @@ function construireRapport({ reel, date = new Date(), entites, evenements, preuv
           ? `Candidatures sans activité depuis six mois passées en « Invalidé » : ${abandonnees.invalides} sur ${abandonnees.eligibles}, ${abandonnees.echecs} échec(s).`
           : `Candidatures sans activité depuis six mois qui passeraient en « Invalidé » : ${abandonnees.eligibles}`,
         `  - ${formaterDossiers(abandonnees.dossierIds)}`,
-        '  (purgeables ensuite un mois après, six mois avec accord vivier)',
+        '  (passent ensuite en « Refus définitif » selon la règle des candidatures non retenues)',
+      );
+    }
+    if (refusees?.eligibles) {
+      lignes.push(
+        '',
+        reel
+          ? `Candidatures non retenues passées en « Refus définitif » : ${refusees.refuses} sur ${refusees.eligibles}, ${refusees.echecs} échec(s).`
+          : `Candidatures non retenues qui passeraient en « Refus définitif » : ${refusees.eligibles}`,
+        `  - ${formaterDossiers(refusees.dossierIds)}`,
+        reel
+          ? '  (purgées dans la foulée : leur dernier contact date de plus d\'un mois)'
+          : '  (seraient purgées dans la foulée, en plus des candidats ci-dessus)',
       );
     }
   }
@@ -89,6 +100,7 @@ function construireRapport({ reel, date = new Date(), entites, evenements, preuv
   const resume = [
     totalCandidats && `${totalCandidats} candidat(s)`,
     totalAbandonnees && `${totalAbandonnees} candidature(s) à invalider`,
+    totalRefusees && `${totalRefusees} candidature(s) en refus définitif`,
     totalEvenements && `${totalEvenements} événement(s) Outlook`,
   ]
     .filter(Boolean)

@@ -10,7 +10,7 @@ const purgeRepository = require('./purgeRepository');
 const purgeService = require('./purgeService');
 
 const ENTITE = { id: 1, code: 'accecit', connecteur_stockage: 'azure_onedrive' };
-const CANDIDAT_SANS_VIVIER = { candidatId: 10, regle: 'sans_vivier', dernierContact: '2026-01-05T10:00:00Z' };
+const CANDIDAT_SANS_VIVIER = { candidatId: 10, regle: 'refus_definitif', dernierContact: '2026-01-05T10:00:00Z' };
 const CANDIDAT_RECRUTE = { candidatId: 11, regle: 'recrute', dernierContact: '2016-06-01T10:00:00Z', validationDpae: '2016-05-01T10:00:00Z' };
 
 // Base factice sans connexion ; `ordre` enregistre la séquence des opérations pour vérifier fichiers → base.
@@ -92,7 +92,7 @@ test('purge réelle : fichiers puis dossiers OneDrive avant la base, preuve vivi
   assert.equal(trace.action, 'purge_rgpd_candidat');
   assert.equal(trace.cibleId, 10);
   assert.equal(trace.utilisateurId, 99);
-  assert.equal(trace.donnees.regle, 'sans_vivier');
+  assert.equal(trace.donnees.regle, 'refus_definitif');
   assert.equal(trace.donnees.fichiers, 2);
   assert.equal(audit.mock.calls[1].arguments[1].donnees.regle, 'recrute');
 });
@@ -167,8 +167,9 @@ function mockerAbandon(t, dossierIds) {
   t.mock.method(dossierRepository, 'trouverStatutParCode', async () => ({ id: 17 }));
   t.mock.method(dossierRepository, 'trouverUtilisateurSysteme', async () => ({ id: 99 }));
   const changer = t.mock.method(dossierRepository, 'enregistrerChangementStatut', async () => {});
+  const memoriser = t.mock.method(dossierRepository, 'memoriserStatutAvantBlacklist', async () => {});
   const audit = t.mock.method(journalAudit, 'enregistrerAction', async () => {});
-  return { lister, changer, audit };
+  return { lister, changer, memoriser, audit };
 }
 
 test('candidatures abandonnées : Inscrit, En attente de pièces, Test non planifié et Test non réalisé sans activité depuis six mois passent en Invalidé', async (t) => {
@@ -195,4 +196,49 @@ test('candidatures abandonnées en simulation : comptées, aucun statut changé'
   const resultat = await purgeService.invaliderCandidaturesAbandonnees(ENTITE);
   assert.equal(resultat.eligibles, 1);
   assert.equal(changer.mock.callCount(), 0);
+});
+
+function mockerRefus(t, dossiers) {
+  const mocks = mockerAbandon(t, []);
+  const lister = t.mock.method(purgeRepository, 'listerDossiersNonRetenusExpires', async () => dossiers);
+  return { ...mocks, lister };
+}
+
+test('candidatures non retenues expirées : passent en Refus définitif, statut d’avant mémorisé', async (t) => {
+  const { lister, changer, memoriser, audit } = mockerRefus(t, [
+    { id: 5, statutId: 30 },
+    { id: 6, statutId: 31 },
+  ]);
+  const resultat = await purgeService.refuserCandidaturesNonRetenues(ENTITE, { reel: true });
+  assert.equal(lister.mock.calls[0].arguments[1].durees.sansVivier, '1 month');
+  assert.equal(lister.mock.calls[0].arguments[1].durees.vivier, '6 months');
+  assert.deepEqual(
+    changer.mock.calls.map((appel) => [appel.arguments[1].dossierId, appel.arguments[1].statutId, appel.arguments[1].utilisateurId]),
+    [
+      [5, 17, 99],
+      [6, 17, 99],
+    ],
+  );
+  assert.deepEqual(
+    memoriser.mock.calls.map((appel) => appel.arguments[1]),
+    [
+      { dossierId: 5, statutId: 30 },
+      { dossierId: 6, statutId: 31 },
+    ],
+  );
+  assert.equal(audit.mock.calls[0].arguments[1].action, 'dossier_refus_definitif_sans_activite');
+  assert.deepEqual(resultat, { eligibles: 2, refuses: 2, echecs: 0, dossierIds: [5, 6] });
+});
+
+test('candidatures non retenues en simulation : comptées, aucun statut changé', async (t) => {
+  const { changer } = mockerRefus(t, [{ id: 5, statutId: 30 }]);
+  const resultat = await purgeService.refuserCandidaturesNonRetenues(ENTITE);
+  assert.equal(resultat.eligibles, 1);
+  assert.equal(changer.mock.callCount(), 0);
+});
+
+test('candidatures abandonnées : le statut d’avant n’est pas mémorisé', async (t) => {
+  const { memoriser } = mockerAbandon(t, [3]);
+  await purgeService.invaliderCandidaturesAbandonnees(ENTITE, { reel: true });
+  assert.equal(memoriser.mock.callCount(), 0);
 });
