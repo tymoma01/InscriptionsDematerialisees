@@ -36,6 +36,17 @@ async function executerPourToutesLesEntitesActives({ reel = PURGE_RGPD_REELLE } 
         console.error(`Purge RGPD (${entite.code}) : candidatures abandonnées, échec ✘`, erreur.message);
       }
       try {
+        const refusees = await purgeService.refuserCandidaturesNonRetenues(entite, { reel });
+        rapportEntite.refusees = refusees;
+        console.log(
+          reel
+            ? `Purge RGPD (${entite.code}) : ${refusees.refuses} dossier(s) non retenu(s) passé(s) en Refus définitif, ${refusees.echecs} échec(s).`
+            : `Purge RGPD (${entite.code}, simulation) : ${refusees.eligibles} dossier(s) non retenu(s) passeraient en Refus définitif.`,
+        );
+      } catch (erreur) {
+        console.error(`Purge RGPD (${entite.code}) : passage en refus définitif, échec ✘`, erreur.message);
+      }
+      try {
         const resultat = await purgeService.purgerEntite(entite, { reel });
         rapportEntite.purge = resultat;
         resultats.push({ entite: entite.code, ...resultat });

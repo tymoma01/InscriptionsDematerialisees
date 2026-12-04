@@ -1,27 +1,37 @@
 // Requêtes de la purge RGPD (voir purgeService.js pour les durées).
-
+//
+// Seuls deux cas sont supprimés : le refus définitif (un mois après le dernier contact, vivier ou non) et le
+// recruté (dix ans après la validation de sa dernière DPAE). Un candidat non retenu passe d'abord en « Refus
+// définitif » au terme de son délai (un mois, six avec l'accord vivier), puis suit la règle du refus définitif.
+//
 // Règle appliquée à chaque candidat, dans cet ordre :
 // - recruté : au moins une DPAE validée (statut « Validée » ou « Traitée ») ; délai compté depuis la validation
 //   (date_traitement) de la plus récente ;
 // - en cours d'embauche : une autre DPAE, une date d'embauche ou un dossier « Embauché » sans DPAE validée ;
 //   jamais purgé, faute de date de référence ;
-// - refus définitif : un dossier « Refus définitif » ; délai compté depuis le dernier contact, vivier ou non ;
+// - refus définitif : un dossier « Refus définitif » ;
 // - candidature en cours : au moins un dossier hors des statuts écartés (STATUTS_ECARTES) ; jamais purgé ;
 // - sinon, candidat non retenu, avec ou sans accord vivier (dernier choix enregistré).
 //
-// Dernier contact : la plus récente activité du candidat (création, changement de statut, relance, rendez-vous,
-// note, choix vivier). GREATEST ignore les valeurs NULL.
+// Dernier contact : la plus récente activité du candidat (création, changement de statut fait par un utilisateur,
+// relance, rendez-vous, note, choix vivier). Les changements de statut automatiques (utilisateur système) n'en
+// sont pas : le passage automatique en « Refus définitif » ne doit pas repousser la suppression d'un mois.
+// GREATEST ignore les valeurs NULL.
 const STATUTS_ECARTES = Object.freeze(['invalide', 'formation_non_validee', 'blackliste']);
 
-const SQL_CANDIDATS_A_PURGER = `
+const SQL_REGLES = `
   WITH activite AS (
     SELECT
       c.id AS candidat_id,
       GREATEST(
         c.date_creation,
-        (SELECT max(d.date_maj) FROM dossiers d WHERE d.candidat_id = c.id),
         (SELECT max(h.date_changement) FROM historique_statuts h
-           JOIN dossiers d ON d.id = h.dossier_id WHERE d.candidat_id = c.id),
+           JOIN dossiers d ON d.id = h.dossier_id
+           WHERE d.candidat_id = c.id
+             AND NOT EXISTS (
+               SELECT 1 FROM utilisateurs u JOIN roles ro ON ro.id = u.role_id
+               WHERE u.id = h.utilisateur_id AND ro.code = 'systeme'
+             )),
         (SELECT max(r.date_envoi) FROM relances r
            JOIN dossiers d ON d.id = r.dossier_id WHERE d.candidat_id = c.id),
         (SELECT max(GREATEST(rv.date_heure, rv.date_presence_confirmee)) FROM rendezvous rv
@@ -69,21 +79,38 @@ const SQL_CANDIDATS_A_PURGER = `
         ELSE 'sans_vivier'
       END AS regle
     FROM activite
-  )
+  )`;
+
+const SQL_CANDIDATS_A_PURGER = `${SQL_REGLES}
   SELECT candidat_id AS "candidatId", regle, dernier_contact AS "dernierContact", validation_dpae AS "validationDpae",
     coalesce(dossier_ids, '{}') AS "dossierIds"
   FROM regles
   WHERE (regle = 'recrute' AND validation_dpae < now() - CAST(:dureeRecrute AS interval))
      OR (regle = 'refus_definitif' AND dernier_contact < now() - CAST(:dureeRefusDefinitif AS interval))
-     OR (regle = 'vivier' AND dernier_contact < now() - CAST(:dureeVivier AS interval))
-     OR (regle = 'sans_vivier' AND dernier_contact < now() - CAST(:dureeSansVivier AS interval))
   ORDER BY candidat_id`;
+
+// Dossiers des candidats non retenus dont le délai est écoulé : tous sont « Invalidé » ou « Formation non
+// validée » (un dossier en cours ou « Refus définitif » donnerait une autre règle au candidat).
+const SQL_DOSSIERS_NON_RETENUS_EXPIRES = `${SQL_REGLES}
+  SELECT d.id, d.statut_id AS "statutId"
+  FROM regles r JOIN dossiers d ON d.candidat_id = r.candidat_id
+  WHERE (r.regle = 'vivier' AND r.dernier_contact < now() - CAST(:dureeVivier AS interval))
+     OR (r.regle = 'sans_vivier' AND r.dernier_contact < now() - CAST(:dureeSansVivier AS interval))
+  ORDER BY d.id`;
 
 async function listerCandidatsAPurger(bd, { entiteId, durees }) {
   const resultat = await bd.raw(SQL_CANDIDATS_A_PURGER, {
     entiteId,
     dureeRecrute: durees.recrute,
     dureeRefusDefinitif: durees.refusDefinitif,
+    statutsEcartes: STATUTS_ECARTES,
+  });
+  return resultat.rows;
+}
+
+async function listerDossiersNonRetenusExpires(bd, { entiteId, durees }) {
+  const resultat = await bd.raw(SQL_DOSSIERS_NON_RETENUS_EXPIRES, {
+    entiteId,
     dureeVivier: durees.vivier,
     dureeSansVivier: durees.sansVivier,
     statutsEcartes: STATUTS_ECARTES,
@@ -223,6 +250,7 @@ function detacherEvenementOutlook(bd, rendezvousId, outlookEventId) {
 module.exports = {
   STATUTS_ECARTES,
   listerCandidatsAPurger,
+  listerDossiersNonRetenusExpires,
   listerDossiersAbandonnes,
   listerReferencesPieces,
   listerDossiersStockage,

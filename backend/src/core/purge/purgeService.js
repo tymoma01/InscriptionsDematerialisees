@@ -16,8 +16,9 @@ const purgeRepository = require('./purgeRepository');
 const DUREES_CONSERVATION = Object.freeze({
   // Candidat recruté : depuis la validation de sa dernière DPAE.
   recrute: '10 years',
-  // Depuis le dernier contact.
+  // Refus définitif : depuis le dernier contact, puis suppression.
   refusDefinitif: '1 month',
+  // Candidat non retenu : depuis le dernier contact, puis passage en « Refus définitif ».
   sansVivier: '1 month',
   vivier: '6 months',
   // Preuve d'un choix vivier : depuis ce choix.
@@ -29,14 +30,54 @@ const DUREES_CONSERVATION = Object.freeze({
 });
 
 // Statuts d'une candidature qui peut rester en suspens indéfiniment si le candidat ne revient pas. Sans activité
-// pendant six mois, le dossier passe en « Invalidé » : il devient alors purgeable comme les autres candidatures
-// non retenues (un mois après, six avec l'accord vivier), au lieu d'être conservé sans limite.
+// pendant six mois, le dossier passe en « Invalidé » : il suit alors la règle des candidatures non retenues, au
+// lieu d'être conservé sans limite.
 const STATUTS_ABANDONNABLES = Object.freeze(['nouveau', 'en_attente_pieces', 'test_non_planifie', 'test_non_realise']);
 const STATUT_INVALIDE = 'invalide';
-const COMMENTAIRE_INVALIDATION = 'Invalidé automatiquement : aucune activité sur le dossier depuis six mois.';
+const STATUT_REFUS_DEFINITIF = 'blackliste';
 
-// Changement de statut direct, hors transitions du workflow : aucune notification au candidat ni action liée à
-// la transition, et aucun rendez-vous à refermer (un rendez-vous à venir compte comme une activité).
+// Changement de statut direct, hors transitions du workflow, au nom de l'utilisateur système : aucune
+// notification au candidat ni action liée à une transition. dossiers : [{ id, statutId }].
+async function basculerDossiers(entite, dossiers, { codeStatut, commentaire, action, donnees = {}, memoriserStatutAvant = false }) {
+  const bd = await db.obtenirKnex();
+  const statut = await dossierRepository.trouverStatutParCode(bd, entite.id, codeStatut);
+  const utilisateurSysteme = await dossierRepository.trouverUtilisateurSysteme(bd, entite.id);
+  if (!statut || !utilisateurSysteme) {
+    throw new Error(`Statut « ${codeStatut} » ou utilisateur système introuvable pour l'entité ${entite.code}.`);
+  }
+  let reussis = 0;
+  let echecs = 0;
+  for (const dossier of dossiers) {
+    try {
+      await bd.transaction(async (trx) => {
+        await dossierRepository.enregistrerChangementStatut(trx, {
+          dossierId: dossier.id,
+          statutId: statut.id,
+          utilisateurId: utilisateurSysteme.id,
+          commentaire,
+        });
+        if (memoriserStatutAvant) {
+          await dossierRepository.memoriserStatutAvantBlacklist(trx, { dossierId: dossier.id, statutId: dossier.statutId });
+        }
+        await journalAudit.enregistrerAction(trx, {
+          utilisateurId: utilisateurSysteme.id,
+          entiteId: entite.id,
+          action,
+          tableCible: 'dossiers',
+          cibleId: dossier.id,
+          donnees,
+        });
+      });
+      reussis += 1;
+    } catch (erreur) {
+      echecs += 1;
+      console.error(`Purge RGPD (${entite.code}) : dossier #${dossier.id} non passé en « ${codeStatut} » ✘`, erreur.message);
+    }
+  }
+  return { reussis, echecs };
+}
+
+// Aucun rendez-vous à refermer : un rendez-vous à venir compte comme une activité.
 async function invaliderCandidaturesAbandonnees(entite, { reel = false } = {}) {
   const bd = await db.obtenirKnex();
   const dossierIds = await purgeRepository.listerDossiersAbandonnes(bd, {
@@ -48,36 +89,40 @@ async function invaliderCandidaturesAbandonnees(entite, { reel = false } = {}) {
   if (!reel || dossierIds.length === 0) {
     return resultat;
   }
-  const statutInvalide = await dossierRepository.trouverStatutParCode(bd, entite.id, STATUT_INVALIDE);
-  const utilisateurSysteme = await dossierRepository.trouverUtilisateurSysteme(bd, entite.id);
-  if (!statutInvalide || !utilisateurSysteme) {
-    throw new Error(`Statut « ${STATUT_INVALIDE} » ou utilisateur système introuvable pour l'entité ${entite.code}.`);
+  const { reussis, echecs } = await basculerDossiers(
+    entite,
+    dossierIds.map((id) => ({ id })),
+    {
+      codeStatut: STATUT_INVALIDE,
+      commentaire: 'Invalidé automatiquement : aucune activité sur le dossier depuis six mois.',
+      action: 'dossier_invalide_sans_activite',
+      donnees: { duree: DUREES_CONSERVATION.candidatureAbandonnee },
+    },
+  );
+  return { ...resultat, invalides: reussis, echecs };
+}
+
+// Candidats non retenus (« Invalidé », « Formation non validée ») sans contact depuis un mois, six avec l'accord
+// vivier : leurs dossiers passent en « Refus définitif », seule règle (avec le recrutement) qui donne lieu à
+// suppression. Le statut d'avant est mémorisé pour qu'un Admin puisse lever le refus.
+async function refuserCandidaturesNonRetenues(entite, { reel = false } = {}) {
+  const bd = await db.obtenirKnex();
+  const dossiers = await purgeRepository.listerDossiersNonRetenusExpires(bd, {
+    entiteId: entite.id,
+    durees: DUREES_CONSERVATION,
+  });
+  const dossierIds = dossiers.map((dossier) => dossier.id);
+  const resultat = { eligibles: dossiers.length, refuses: 0, echecs: 0, dossierIds };
+  if (!reel || dossiers.length === 0) {
+    return resultat;
   }
-  for (const dossierId of dossierIds) {
-    try {
-      await bd.transaction(async (trx) => {
-        await dossierRepository.enregistrerChangementStatut(trx, {
-          dossierId,
-          statutId: statutInvalide.id,
-          utilisateurId: utilisateurSysteme.id,
-          commentaire: COMMENTAIRE_INVALIDATION,
-        });
-        await journalAudit.enregistrerAction(trx, {
-          utilisateurId: utilisateurSysteme.id,
-          entiteId: entite.id,
-          action: 'dossier_invalide_sans_activite',
-          tableCible: 'dossiers',
-          cibleId: dossierId,
-          donnees: { duree: DUREES_CONSERVATION.candidatureAbandonnee },
-        });
-      });
-      resultat.invalides += 1;
-    } catch (erreur) {
-      resultat.echecs += 1;
-      console.error(`Purge RGPD (${entite.code}) : dossier #${dossierId} non invalidé ✘`, erreur.message);
-    }
-  }
-  return resultat;
+  const { reussis, echecs } = await basculerDossiers(entite, dossiers, {
+    codeStatut: STATUT_REFUS_DEFINITIF,
+    commentaire: 'Refus définitif automatique : candidature non retenue, sans contact depuis le délai de conservation.',
+    action: 'dossier_refus_definitif_sans_activite',
+    memoriserStatutAvant: true,
+  });
+  return { ...resultat, refuses: reussis, echecs };
 }
 
 async function purgerCandidat(bd, entite, candidat, { connecteur, utilisateurSystemeId }) {
@@ -183,6 +228,7 @@ module.exports = {
   DUREES_CONSERVATION,
   STATUTS_ABANDONNABLES,
   invaliderCandidaturesAbandonnees,
+  refuserCandidaturesNonRetenues,
   purgerEntite,
   purgerPreuvesVivierExpirees,
   purgerEvenementsOutlook,
