@@ -780,22 +780,30 @@
   outline-offset: 2px;
 }
 
-/* « Exporter le vivier (Excel) » (Admin et RH) : sous le filtre « Vivier », sur la largeur du bloc de
-   gauche, même gabarit que les pastilles de filtre. */
-.tableau-bord-accueil__export-vivier {
-  width: 100%;
+/* Ligne « Vivier » (Admin et RH), dernière ligne de la colonne de gauche : titre, Oui/Non et export Excel
+   côte à côte, le message d'erreur éventuel passant à la ligne. */
+.tableau-bord-accueil__ligne-vivier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-petit);
+}
+
+.tableau-bord-accueil__erreur-export-vivier {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .tableau-bord-accueil__export-vivier button {
-  width: 100%;
-  padding: 0.5rem 1rem;
+  padding: 0.25rem 0.75rem;
   border: 1px solid var(--couleur-back-office-dore);
   border-radius: 999px;
   background-color: var(--couleur-back-office-clair);
   color: var(--couleur-back-office);
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 600;
+  line-height: 1.15;
   cursor: pointer;
   white-space: nowrap;
 }

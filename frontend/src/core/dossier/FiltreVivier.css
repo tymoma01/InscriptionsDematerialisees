@@ -1,24 +1,37 @@
-/* Filtre « Vivier » (FiltreVivier.jsx) : un titre et deux pastilles sur toute la largeur du
-   bloc de gauche. Forme, hauteur et remplissage « actif » : ceux de .filtres-statut button (FiltresStatut.css). */
-.filtre-consentement-rgpd {
+/* Filtre « Vivier » (FiltreVivier.jsx) : le titre puis les deux pastilles, sur une seule ligne.
+   Pastilles au même gabarit que celles de .filtres-statut (FiltresStatut.css), hors duquel ce filtre est placé. */
+.filtre-vivier {
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  width: 100%;
+  align-items: center;
+  gap: var(--espace-petit);
 }
 
-.filtre-consentement-rgpd__titre {
+.filtre-vivier__titre {
   color: var(--couleur-texte-secondaire);
   font-size: 0.8rem;
   font-weight: 600;
 }
 
-.filtre-consentement-rgpd__pastilles {
+.filtre-vivier__pastilles {
   display: flex;
   gap: var(--espace-petit);
 }
 
-.filtre-consentement-rgpd__pastilles button {
-  flex: 1;
+.filtre-vivier__pastilles button {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--couleur-bordure);
+  border-radius: 999px;
+  background-color: var(--couleur-fond);
+  color: var(--couleur-texte);
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.15;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.filtre-vivier__pastilles button.actif {
+  background-color: var(--couleur-back-office);
+  border-color: var(--couleur-back-office);
+  color: #ffffff;
 }

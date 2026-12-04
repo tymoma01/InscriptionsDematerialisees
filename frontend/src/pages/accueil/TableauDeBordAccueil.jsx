@@ -821,7 +821,7 @@ export default function TableauDeBordAccueil({ vue = null }) {
                   )}
                   <FiltreEtudiant actif={etudiantFiltre === FILTRE_ETUDIANT} onBasculer={basculerEtudiantFiltre} compteur={compteurEtudiant} />
                   {peutVivier && (
-                    <>
+                    <div className="tableau-bord-accueil__ligne-vivier">
                       <FiltreVivier
                         vivierFiltre={vivierFiltre}
                         onBasculer={basculerVivierFiltre}
@@ -829,12 +829,18 @@ export default function TableauDeBordAccueil({ vue = null }) {
                         compteurNon={compteurVivierNon}
                       />
                       <div className="tableau-bord-accueil__export-vivier">
-                        <button type="button" onClick={lancerExportVivier} disabled={exportVivierEnCours || dossierIdsVisibles.length === 0}>
-                          {exportVivierEnCours ? 'Export en cours…' : 'Exporter le vivier (Excel)'}
+                        <button
+                          type="button"
+                          onClick={lancerExportVivier}
+                          disabled={exportVivierEnCours || dossierIdsVisibles.length === 0}
+                          aria-label="Exporter le vivier (Excel)"
+                          title="Exporter le vivier (Excel)"
+                        >
+                          {exportVivierEnCours ? '…' : 'Export'}
                         </button>
-                        {erreurExportVivier && <p role="alert">{erreurExportVivier}</p>}
                       </div>
-                    </>
+                      {erreurExportVivier && <p role="alert" className="tableau-bord-accueil__erreur-export-vivier">{erreurExportVivier}</p>}
+                    </div>
                   )}
                 </div>
               </div>
